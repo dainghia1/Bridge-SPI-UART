@@ -19,7 +19,7 @@ Hai khối `uart_rx` và `uart_tx` thực hiện giao tiếp nối tiếp bất 
 ### Công thức tính tham số chia tần `CLK_PER_BIT`
 Số chu kỳ xung nhịp hệ thống cho mỗi bit truyền được xác định bởi:
 
-$$\text{CLK\_PER\_BIT} = \text{round}\left(\frac{f_{\text{CLK}}}{\text{Baudrate}}\right)$$
+$$\text{CLK\\_PER\\_BIT} = \text{round}\left(\frac{f_{\text{CLK}}}{\text{Baudrate}}\right)$$
 
 | Tần số `f_CLK` | Tốc độ Baud mục tiêu | Giá trị `CLK_PER_BIT` | Sai số Baudrate |
 |---|---|---|---|
