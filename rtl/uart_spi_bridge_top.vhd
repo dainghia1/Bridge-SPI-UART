@@ -1,6 +1,5 @@
 --------------------------------------------------------------------------------
 -- Module      : uart_spi_bridge_top
--- Translated  : From uart_spi_bridge_top.v to synthesizable VHDL-93
 -- Description : Top-level structural module connecting:
 --                 1. Reset Synchronizer (async assert, sync release)
 --                 2. uart_rx
