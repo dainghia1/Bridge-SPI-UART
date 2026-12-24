@@ -1,6 +1,5 @@
 --------------------------------------------------------------------------------
 -- Module      : spi_slave_model
--- Translated  : From spi_slave_model.v to VHDL-93
 -- Description : Simulation model of an SPI Slave (Mode 0: CPOL=0, CPHA=0,
 --               MSB first). Tri-states MISO ('Z') when cs_n = '1'.
 --------------------------------------------------------------------------------
