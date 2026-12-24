@@ -1,6 +1,5 @@
 --------------------------------------------------------------------------------
 -- Module      : spi_master
--- Translated  : From spi_master.v to synthesizable VHDL-93
 -- Description : SPI Master, Mode 0 (CPOL = 0, CPHA = 0), MSB first.
 --               f_SCLK = f_CLK / (2 * CLK_DIV).
 --------------------------------------------------------------------------------
