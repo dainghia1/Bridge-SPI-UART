@@ -16,7 +16,7 @@ Khối `spi_master` đóng vai trò thiết bị chủ điều khiển đường
 ### Công thức tính tần số xung nhịp `SCLK`
 Mỗi nửa chu kỳ `sclk` kéo dài đúng `CLK_DIV` chu kỳ xung nhịp hệ thống:
 
-$$f_{\text{SCLK}} = \frac{f_{\text{CLK}}}{2 \times \text{CLK\_DIV}}$$
+$$f_{\text{SCLK}} = \frac{f_{\text{CLK}}}{2 \times \text{CLK\\_DIV}}$$
 
 | Tần số `f_CLK` | Giá trị `CLK_DIV` | Tần số `f_SCLK` tạo ra | Thời gian truyền 1 byte |
 |---|---|---|---|
