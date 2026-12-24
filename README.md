@@ -16,7 +16,7 @@ Hệ thống **`uart_spi_bridge_top`** đóng vai trò cầu nối phần cứng
 
 ## 2. Kiến trúc hệ thống
 
-![Sơ đồ khối kiến trúc hệ thống](docs/images/block_diagram.png)
+![Sơ đồ khối kiến trúc hệ thống](docs/images/block_diagram.jpg)
 
 
 ---
