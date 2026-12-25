@@ -1,0 +1,155 @@
+\section{Mô phỏng, kiểm chứng và đánh giá kết quả}
+
+\subsection{Chiến lược kiểm chứng phân tầng và mô hình ngoại vi giả lập}
+Quá trình kiểm chứng chức năng của hệ thống được thực hiện trên công cụ \textbf{Vivado Simulator (XSim)}~\cite{xilinx_ug900} theo phương pháp kiểm chứng phân tầng từ mức đơn vị (\textit{Unit-Level Verification}) lên mức tích hợp toàn hệ thống (\textit{System-Level Verification}). Tất cả các tệp kiểm thử đều được xây dựng theo cấu trúc \textbf{Self-Checking Testbench}: dữ liệu thu về ở từng giao dịch được đối chiếu tự động bằng câu lệnh \texttt{assert ... severity failure}, chỉ xác nhận hoàn tất với thông báo \texttt{PASS} khi toàn bộ các trường hợp biên và luồng dữ liệu hai chiều khớp tuyệt đối $100\%$.
+
+Để phục vụ kiểm chứng giao diện SPI sát với thực tế vật lý, đề tài xây dựng mô hình hành vi ngoại vi \texttt{spi\_slave\_model.vhd} (\textit{Bus Functional Model -- BFM}) hoạt động đúng chuẩn SPI Mode~0:
+\begin{itemize}
+    \item Khi chân chọn chip không tích cực (\texttt{cs\_n = '1'}), mô hình đưa đường \texttt{miso} về trạng thái trở kháng cao (\texttt{'Z'}) và xóa các bộ đếm bit nội bộ.
+    \item Ngay khi \texttt{cs\_n} hạ xuống \texttt{'0'}, mô hình xuất tức thời bit MSB \texttt{tx\_byte(7)} lên đường \texttt{miso}, lấy mẫu đường \texttt{mosi} tại mỗi sườn lên của \texttt{sclk} (chốt byte hoàn chỉnh ra \texttt{rx\_byte} tại sườn lên thứ 8) và dịch chỉ số bit phát tiếp theo tại mỗi sườn xuống của \texttt{sclk}.
+\end{itemize}
+
+Quy trình kiểm chứng tự động hai chiều toàn hệ thống trong \texttt{tb\_bridge} được tóm tắt chặt chẽ thông qua Thuật toán~\ref{alg:tb_bridge}.
+
+\begin{algorithm}[H]
+    \caption{Quy trình kiểm chứng tự động hai chiều toàn hệ thống (\texttt{tb\_bridge})}
+    \label{alg:tb_bridge}
+    \begin{algorithmic}[1]
+        \Procedure{VerifyFullDuplexBridge}{$\text{SENT}[0..N-1], \text{REPLY}[0..N-1]$}
+            \State Kích hoạt xung Reset \texttt{rst $\gets$ '1'} trong 4 chu kỳ \texttt{clk}, sau đó nhả \texttt{rst $\gets$ '0'}
+            \State \textbf{Tiến trình 1 (Bơm khung UART nối tiếp liên tục từ PC):}
+            \For{$i \gets 0$ \textbf{to} $N - 1$}
+                \State Phát nối tiếp khung 8N1 của $\text{SENT}[i]$ (LSB-first) lên chân \texttt{uart\_rx}
+            \EndFor
+            \State \textbf{Tiến trình 2 (Giám sát giao dịch tại ngoại vi SPI Slave -- chạy song song):}
+            \For{$k \gets 0$ \textbf{to} $N - 1$}
+                \State Nạp trước $\texttt{slave\_tx} \gets \text{REPLY}[k]$ khi chờ sườn xuống \texttt{cs\_n}
+                \State Đợi sườn lên \texttt{cs\_n} kết thúc phiên SPI, ghi nhận $\texttt{slave\_got}[k] \gets \texttt{slave\_rx}$
+            \EndFor
+            \State \textbf{Tiến trình 3 (Thu và giải mã đường phản hồi \texttt{uart\_tx} -- chạy song song):}
+            \For{$m \gets 0$ \textbf{to} $N - 1$}
+                \State Bắt sườn xuống Start bit trên \texttt{uart\_tx}, lấy mẫu giữa bit thu $\texttt{echoed}[m]$
+            \EndFor
+            \State \textbf{Đối chiếu tự động:} Kiểm tra $\texttt{frame\_err} = 0$, $\texttt{slave\_got} \equiv \text{SENT}$ và $\texttt{echoed} \equiv \text{REPLY}$
+        \EndProcedure
+    \end{algorithmic}
+\end{algorithm}
+
+\subsection{Kết quả kiểm chứng khối giao tiếp UART (\texttt{tb\_uart})}
+Bài kiểm thử đơn vị \texttt{tb\_uart} ghép vòng ngõ ra của \texttt{uart\_tx} vào ngõ vào của \texttt{uart\_rx} thông qua biểu thức điều khiển đường dây \texttt{rx\_line <= tx and tb\_line} ở tần số mô phỏng $f_{\text{CLK}} = 10\text{ MHz}$ ($\text{CLK\_PER\_BIT} = 87$, chu kỳ bit $T_{\text{bit}} = 8.7\,\mu\text{s}$) để đánh giá ba kịch bản nối tiếp nhau:
+\begin{enumerate}
+    \item \textbf{Truyền nối tiếp liên tục 8 byte (Back-to-Back Loopback):} Phát liên tiếp không khoảng nghỉ bộ 8 giá trị biên và bất đối xứng $\text{VECTORS} = \{\texttt{0x00, 0xFF, 0x12, 0x13, 0x80, 0x01, 0xC1, 0x3C}\}$ ngay khi cờ \texttt{busy} vừa hạ xuống \texttt{'0'}.
+    \item \textbf{Kiểm tra lọc gai nhiễu Start bit (Glitch Rejection):} Kéo đường \texttt{tb\_line} xuống mức \texttt{'0'} trong $1000\text{ ns}$ ($10$ chu kỳ \texttt{clk}, nhỏ hơn nửa chu kỳ bit $43$ chu kỳ \texttt{clk}).
+    \item \textbf{Kiểm tra phát hiện lỗi khung (Framing Error):} Phát trực tiếp khung dữ liệu \texttt{0x5A} nhưng cưỡng bức vị trí Stop bit giữ ở mức thấp \texttt{'0'}.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/wave_tb_uart.jpg}
+    \caption{Kết quả mô phỏng dạng sóng kiểm chứng khối giao tiếp UART (\texttt{tb\_uart})}
+    \label{fig:wave_tb_uart}
+\end{figure}
+
+Kết quả dạng sóng thu được trên Vivado XSim trong khoảng thời gian $0 \div 925.15\,\mu\text{s}$ tại Hình~\ref{fig:wave_tb_uart} xác nhận chính xác thiết kế của cặp khối thu/phát UART:
+\begin{itemize}
+    \item Trong giai đoạn từ $0$ đến $0.70\text{ ms}$, tám byte trên \texttt{data\_in[7:0]} được đóng khung nối tiếp chính xác qua đường \texttt{tx} và \texttt{rx\_line}. Tại cuối mỗi khung hợp lệ, khối thu phát ra đúng một xung nhọn trên tín hiệu \texttt{done}, cập nhật tuần tự \texttt{data\_out[7:0]} khớp hoàn toàn với mảng \texttt{received} từ \texttt{00} đến \texttt{3c} và tăng bộ đếm \texttt{rx\_count} đều đặn từ $0$ lên $8$.
+    \item Tại thời điểm xấp xỉ $0.71\text{ ms}$, xung nhiễu âm độ rộng $1000\text{ ns}$ xuất hiện rõ trên đường \texttt{tb\_line} và \texttt{rx\_line}. Nhờ cơ chế kiểm tra lại tại tâm điểm Start bit ở trạng thái \texttt{START}, khối \texttt{uart\_rx} loại bỏ hoàn toàn nhiễu này, không sinh xung \texttt{done} giả và giữ nguyên \texttt{rx\_count = 8}.
+    \item Tại thời điểm xấp xỉ $0.88\text{ ms}$, khung truyền lỗi có Stop bit bằng \texttt{'0'} kích hoạt chính xác một xung cảnh báo trên cờ \texttt{frame\_err} làm bộ đếm lỗi \texttt{ferr\_count} tăng từ $0$ lên $1$; đồng thời thanh ghi ngõ ra \texttt{data\_out[7:0]} không chốt dữ liệu hỏng mà bảo toàn nguyên vẹn giá trị hợp lệ cuối cùng là \texttt{3c}. Toàn bộ bài kiểm thử kết thúc với \texttt{sim\_done = TRUE} và thông báo \texttt{PASS: tb\_uart}.
+\end{itemize}
+
+\subsection{Kết quả kiểm chứng khối chủ SPI Mode 0 (\texttt{tb\_spi})}
+Bài kiểm thử \texttt{tb\_spi} kết nối trực tiếp khối \texttt{spi\_master} ($\text{CLK\_DIV} = 4$ tại xung nhịp $f_{\text{CLK}} = 100\text{ MHz}$, tạo tần số $f_{\text{SCLK}} = 12.5\text{ MHz}$) với mô hình \texttt{spi\_slave\_model}. Để loại trừ triệt để khả năng che khuất lỗi khi dữ liệu có tính đối xứng gương giữa hai chiều đọc xuôi và đọc ngược, kịch bản sử dụng 8 cặp byte \textbf{không đối xứng gương} (\textit{Non-Bit-Palindromes}):
+\begin{itemize}
+    \item Vector phát từ Master (\texttt{MASTER\_VEC}): \texttt{12, 13, 80, 01, 00, FF, 6B, E7}.
+    \item Vector phát từ Slave (\texttt{SLAVE\_VEC}): \texttt{C1, 83, 01, 80, FF, 00, D2, 18}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/wave_tb_spi.jpg}
+    \caption{Kết quả mô phỏng dạng sóng kiểm chứng khối chủ SPI Mode 0 (\texttt{tb\_spi})}
+    \label{fig:wave_tb_spi}
+\end{figure}
+
+Phân tích dạng sóng mô phỏng từ $0$ đến $5700\text{ ns}$ trên Hình~\ref{fig:wave_tb_spi} cho thấy các đặc tính định thời chuẩn xác của giao thức SPI Mode~0:
+\begin{itemize}
+    \item Trong các khoảng nghỉ giữa hai giao dịch khi \texttt{cs\_n = 1} và \texttt{state = IDLE}, xung nhịp \texttt{sclk} giữ ổn định ở mức thấp \texttt{'0'} ($\text{CPOL} = 0$) và đường \texttt{miso} hiển thị ở trạng thái trở kháng cao \texttt{'Z'} (đường màu xanh dương trên cửa sổ sóng).
+    \item Mỗi khi xuất hiện xung kích hoạt \texttt{start}, cờ \texttt{busy} lập tức chuyển lên \texttt{'1'}, \texttt{cs\_n} kéo xuống \texttt{'0'}, máy trạng thái chuyển qua \texttt{TRANSFER} phát đủ 8 chu kỳ xung \texttt{sclk}, giữ ngắn tại trạng thái \texttt{HOLD} trước khi nâng \texttt{cs\_n} về \texttt{'1'} và bật xung \texttt{done}.
+    \item Tại sườn lên thứ 8 của \texttt{sclk} trong từng khung, thanh ghi \texttt{slave\_rx[7:0]} bên phía ngoại vi chốt chính xác giá trị \texttt{mosi\_data[7:0]} đang truyền (\texttt{12, 13, 80, 01, 00, ff, 6b, e7}); ngay khi hoàn tất pha \texttt{HOLD}, cổng \texttt{miso\_data[7:0]} của Master cũng cập nhật khớp tuyệt đối với chuỗi byte phản hồi \texttt{slave\_tx[7:0]} (\texttt{c1, 83, 01, 80, ff, 00, d2, 18}). Trình mô phỏng xác nhận kết quả \texttt{PASS: tb\_spi}.
+\end{itemize}
+
+\subsection{Kết quả kiểm chứng tích hợp toàn hệ thống cầu nối (\texttt{tb\_bridge})}
+Bài kiểm thử mức hệ thống \texttt{tb\_bridge} thực thi trọn vẹn Thuật toán~\ref{alg:tb_bridge} trên khối đỉnh \texttt{uart\_spi\_bridge\_top} ghép nối với \texttt{spi\_slave\_model} ($f_{\text{CLK}} = 10\text{ MHz}$, $\text{CLK\_PER\_BIT} = 87$, $\text{SPI\_CLK\_DIV} = 4$). Tám khung dữ liệu UART được truyền nối tiếp liên hoàn không có bất kỳ khoảng dừng nào giữa Stop bit của khung trước và Start bit của khung kế tiếp. Bảng~\ref{tab:bridge_vectors} trình bày chi tiết dữ liệu đối chiếu trên cả hai chiều truyền dẫn.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{|c|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|c|}
+        \hline
+        \textbf{Lượt} & \textbf{PC phát}\par(\texttt{SENT}) & \textbf{Slave thu}\par(\texttt{slave\_got}) & \textbf{Slave trả}\par(\texttt{REPLY}) & \textbf{PC thu}\par(\texttt{echoed}) & \textbf{Kết quả} \\
+        \hline
+        0 & \texttt{0x12} & \texttt{0x12} & \texttt{0xC1} & \texttt{0xC1} & Khớp 100\% \\
+        \hline
+        1 & \texttt{0x13} & \texttt{0x13} & \texttt{0x83} & \texttt{0x83} & Khớp 100\% \\
+        \hline
+        2 & \texttt{0x80} & \texttt{0x80} & \texttt{0x01} & \texttt{0x01} & Khớp 100\% \\
+        \hline
+        3 & \texttt{0x00} & \texttt{0x00} & \texttt{0xFF} & \texttt{0xFF} & Khớp 100\% \\
+        \hline
+        4 & \texttt{0xFF} & \texttt{0xFF} & \texttt{0x00} & \texttt{0x00} & Khớp 100\% \\
+        \hline
+        5 & \texttt{0x6B} & \texttt{0x6B} & \texttt{0xD2} & \texttt{0xD2} & Khớp 100\% \\
+        \hline
+        6 & \texttt{0x01} & \texttt{0x01} & \texttt{0x80} & \texttt{0x80} & Khớp 100\% \\
+        \hline
+        7 & \texttt{0xE7} & \texttt{0xE7} & \texttt{0x18} & \texttt{0x18} & Khớp 100\% \\
+        \hline
+    \end{tabularx}
+    \caption{Bảng đối chiếu dữ liệu truyền nhận hai chiều trong kịch bản tích hợp \texttt{tb\_bridge}}
+    \label{tab:bridge_vectors}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/wave_tb_bridge.jpg}
+    \caption{Kết quả mô phỏng dạng sóng kiểm chứng tích hợp toàn hệ thống cầu nối (\texttt{tb\_bridge})}
+    \label{fig:wave_tb_bridge}
+\end{figure}
+
+Quan sát kết quả dạng sóng toàn cục kéo dài $844.45\,\mu\text{s}$ trên Hình~\ref{fig:wave_tb_bridge} cho thấy sự vận hành đồng bộ và cơ chế gối đầu thực tế của toàn bộ hệ thống cầu nối:
+\begin{itemize}
+    \item Ngay khi khung nối tiếp đầu tiên (\texttt{0x12}) vừa kết thúc trên đường \texttt{uart\_rx} ở mốc xấp xỉ $0.09\text{ ms}$, bus nội bộ \texttt{rx\_data[7:0]} và \texttt{spi\_tx\_data[7:0]} đồng loạt chốt giá trị \texttt{12}. Chân \texttt{cs\_n} lập tức hạ xuống mức \texttt{'0'} trong một khoảng thời gian rất ngắn ($6.8\,\mu\text{s}$) đi kèm chùm 8 xung \texttt{sclk} tần số cao cập nhật \texttt{slave\_rx[7:0] = 12} và thu về \texttt{spi\_rx\_data[7:0] = c1}, chuyển sang \texttt{tx\_data[7:0] = c1}.
+    \item Trên cửa sổ dạng sóng từ mốc $0.10\text{ ms}$ trở đi, quá trình phát khung phản hồi trên đường \texttt{uart\_tx} (ví dụ phát \texttt{0xC1}) diễn ra \textbf{hoàn toàn song song} với quá trình đường \texttt{uart\_rx} đang thu khung dữ liệu tiếp theo (\texttt{0x13}), đúng như phân tích lý thuyết trên giản đồ Hình~\ref{fig:pipeline_timing}.
+    \item Sau đủ 8 giao dịch liên tiếp, bộ đếm phiên truyền SPI đạt \texttt{xfers = 8}, bộ đếm khung phản hồi UART đạt \texttt{echoes = 8}, cờ lỗi khung duy trì \texttt{frame\_err = 0}, hai mảng thu nhận \texttt{slave\_got} và \texttt{echoed} trùng khớp tuyệt đối với hằng số \texttt{SENT} và \texttt{REPLY}, đưa cờ \texttt{sim\_done} lên \texttt{TRUE} với kết luận \texttt{PASS: tb\_bridge}.
+\end{itemize}
+
+\subsection{Tổng hợp kết quả và đánh giá thiết kế}
+Kết quả thực thi toàn bộ bộ kiểm thử của dự án trên Vivado Simulator được tổng hợp tại Bảng~\ref{tab:verification_summary}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|c|}
+        \hline
+        \textbf{Tệp kiểm chứng} & \textbf{Phạm vi và hạng mục kiểm tra tự động} & \textbf{Thời gian mô phỏng} & \textbf{Kết quả} \\
+        \hline
+        \texttt{tb\_uart.vhd} & Loopback liên tục 8 byte biên/bất đối xứng; lọc gai nhiễu Start bit $1000\text{ ns}$; bắt lỗi khung Stop bit $= \texttt{'0'}$. & $925.15\,\mu\text{s}$ & \textbf{PASS} \\
+        \hline
+        \texttt{tb\_spi.vhd} & Trao đổi song công 8 cặp byte không đối xứng gương Mode~0 ở $12.5\text{ MHz}$; kiểm tra trở kháng cao \texttt{MISO = 'Z'} và pha giữ \texttt{HOLD}. & $5.70\,\mu\text{s}$ & \textbf{PASS} \\
+        \hline
+        \texttt{tb\_bridge.vhd} & Truyền dòng gối đầu liên tục 8 khung hai chiều PC $\leftrightarrow$ UART $\leftrightarrow$ Bridge $\leftrightarrow$ SPI Master $\leftrightarrow$ SPI Slave. & $844.45\,\mu\text{s}$ & \textbf{PASS} \\
+        \hline
+    \end{tabularx}
+    \caption{Tổng hợp kết quả kiểm chứng tự động của toàn bộ hệ thống trên Vivado XSim}
+    \label{tab:verification_summary}
+\end{table}
+
+Từ kết quả thiết kế RTL và mô phỏng kiểm chứng, hệ thống cầu nối đạt được các ưu điểm kỹ thuật nổi bật sau:
+\begin{itemize}
+    \item \textbf{Hiệu năng đáp ứng phần cứng tức thời:} Quá trình chuyển giao dữ liệu giữa khối thu UART, máy trạng thái cầu nối và khối chủ SPI chỉ tiêu tốn đúng 1 đến 2 chu kỳ xung nhịp hệ thống tại các điểm chuyển trạng thái, loại bỏ hoàn toàn độ trễ xử lý phần mềm và không tiêu tốn tài nguyên bộ nhớ Block RAM như giải pháp dùng vi xử lý mềm.
+    \item \textbf{Độ tin cậy định thời và miễn nhiễm nhiễu cao:} Sự kết hợp giữa mạch đồng bộ 2-FF trên đường \texttt{uart\_rx}, thuật toán lấy mẫu chính giữa bit lọc gai nhiễu, cơ chế kiểm tra Stop bit bảo vệ dữ liệu ngõ ra và mạch đồng bộ nhả Reset \texttt{rst\_sync} đảm bảo mạch hoạt động bền vững khi triển khai lên chip FPGA thực tế.
+    \item \textbf{Tính mô-đun hóa và khả năng tái sử dụng:} Toàn bộ mã nguồn tuân thủ chuẩn VHDL-93 thuần, không phụ thuộc vào lõi IP đóng kín của riêng một hãng bán dẫn, cho phép tổng hợp trực tiếp trên nhiều dòng FPGA khác nhau chỉ bằng cách hiệu chỉnh hai tham số \texttt{CLK\_PER\_BIT} và \texttt{SPI\_CLK\_DIV}.
+\end{itemize}
+\newpage

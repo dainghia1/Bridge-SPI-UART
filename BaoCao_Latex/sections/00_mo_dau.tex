@@ -1,0 +1,26 @@
+\section*{Lời mở đầu}
+\addcontentsline{toc}{section}{Lời mở đầu}
+
+Trong các hệ thống nhúng và vi mạch số hiện đại, bài toán kết nối truyền thông giữa máy tính điều khiển trung tâm với các vi mạch ngoại vi chuyên dụng trên bo mạch xuất hiện rất phổ biến. Trên thực tế, máy tính cá nhân thường giao tiếp với hệ thống phần cứng bên ngoài thông qua chuẩn truyền thông nối tiếp bất đồng bộ UART (thông qua các chip chuyển đổi USB--UART), ưu điểm là số lượng đường dây tối giản và truyền dẫn ổn định ở khoảng cách vừa phải. Ngược lại, phần lớn các linh kiện ngoại vi trên mạch in như cảm biến số, bộ chuyển đổi ADC/DAC, bộ nhớ Flash hay màn hình hiển thị lại sử dụng chuẩn giao tiếp nối tiếp đồng bộ SPI để đạt tốc độ trao đổi dữ liệu cao và cấu trúc phần cứng thanh ghi dịch đơn giản. Sự khác biệt căn bản về cơ chế đồng bộ xung nhịp, cấu trúc khung dữ liệu cũng như thứ tự truyền bit giữa UART và SPI đặt ra yêu cầu thiết kế một khối cầu nối phần cứng trung gian làm nhiệm vụ chuyển đổi giao thức hai chiều một cách tin cậy.
+
+Xuất phát từ yêu cầu thực tiễn đó, báo cáo Thực tập cơ sở 2 tập trung thực hiện đề tài: \textbf{``Thiết kế và kiểm chứng bộ cầu nối giao tiếp song công UART -- SPI mức RTL bằng ngôn ngữ VHDL trên FPGA''}. Thay vì phụ thuộc vào vi xử lý mềm tiêu tốn nhiều tài nguyên bộ nhớ và chu kỳ lệnh phần mềm, toàn bộ hệ thống được thiết kế thuần ở mức truyền thanh ghi (Register-Transfer Level -- RTL) tuân thủ chuẩn ngôn ngữ mô tả phần cứng VHDL-93~\cite{ieee1076}.
+
+\paragraph{Mục tiêu của đề tài}
+Đề tài hướng tới giải quyết trọn vẹn bốn mục tiêu kỹ thuật sau:
+\begin{enumerate}
+    \item Thiết kế phân cấp hoàn chỉnh các khối phần cứng thu/phát UART định dạng 8N1 (tích hợp mạch đồng bộ chống siêu ổn định 2 tầng Flip-Flop, bộ lọc gai nhiễu tại giữa bit bắt đầu và cờ phát hiện lỗi khung truyền) cùng khối chủ SPI Mode~0 truyền song công toàn phần.
+    \item Xây dựng máy trạng thái hữu hạn (FSM) điều phối cầu nối trung tâm cho phép chuyển tiếp dữ liệu hai chiều liên tục theo cơ chế hoạt động gối đầu (Full-Duplex Pipelining) mà không làm thất thoát dữ liệu.
+    \item Tham số hóa toàn bộ hệ số chia tốc độ Baud và tần số xung nhịp SPI bằng cơ chế \texttt{Generic}, đảm bảo khả năng tái sử dụng linh hoạt trên các dòng kit FPGA phổ biến như Digilent Arty A7-35T~\cite{digilent_arty}.
+    \item Xây dựng mô hình ngoại vi giả lập (\texttt{spi\_slave\_model}) và bộ kịch bản kiểm chứng tự động (Self-Checking Testbench) đánh giá độc lập từng khối chức năng cũng như toàn hệ thống trên trình mô phỏng Vivado Simulator (XSim)~\cite{xilinx_ug900}.
+\end{enumerate}
+
+\paragraph{Bố cục báo cáo}
+Ngoài phần Lời mở đầu, Tài liệu tham khảo và Phụ lục mã nguồn, nội dung chính của báo cáo được tổ chức thành 5 phần:
+\begin{itemize}
+    \item \textbf{Phần I -- Cơ sở lý thuyết:} Trình bày tổng quan về cầu nối chuyển đổi giao thức, nguyên lý chuẩn truyền thông UART 8N1, chuẩn giao tiếp đồng bộ SPI Mode~0 và các kỹ thuật thiết kế mạch số đồng bộ an toàn trên FPGA.
+    \item \textbf{Phần II -- Phân tích và thiết kế kiến trúc tổng thể hệ thống:} Xác lập bảng thông số kỹ thuật, sơ đồ khối kiến trúc phân cấp, giao diện cổng mức đỉnh và chu trình trao đổi dữ liệu song công khép kín.
+    \item \textbf{Phần III -- Thiết kế chi tiết các khối RTL và lưu đồ thuật toán:} Phân tích cấu trúc thanh ghi, nguyên lý định thời, lưu đồ thuật toán FSM của từng khối \texttt{uart\_rx}, \texttt{uart\_tx}, \texttt{spi\_master}, \texttt{uart\_to\_spi\_bridge} và cơ chế hoạt động gối đầu song song.
+    \item \textbf{Phần IV -- Mô phỏng, kiểm chứng và đánh giá kết quả:} Trình bày môi trường kiểm chứng phân tầng, kết quả phân tích dạng sóng thực nghiệm trên Vivado XSim đối với ba bài kiểm thử \texttt{tb\_uart}, \texttt{tb\_spi}, \texttt{tb\_bridge} và đánh giá thiết kế.
+    \item \textbf{Phần V -- Kết luận và hướng phát triển:} Tổng kết các kết quả đạt được, chỉ ra giới hạn của phiên bản hiện tại và đề xuất hướng mở rộng hệ thống.
+\end{itemize}
+\newpage

@@ -1,0 +1,176 @@
+\documentclass[a4paper,12pt]{article}
+
+% ==============================================================================
+% CẤU HÌNH GÓI LỆNH CHUẨN TEMPLATE HỌC VIỆN KỸ THUẬT MẬT MÃ (TTCS2)
+% ==============================================================================
+\usepackage[utf8]{vietnam}
+\usepackage{mathptmx} % Mục 1.3.1: Sử dụng font Times (giống Times New Roman)
+
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.8cm, right=2.0cm, headheight=28pt]{geometry}
+\usepackage{graphicx}
+\usepackage{float}    % Hỗ trợ cờ [H] cố định vị trí Hình ảnh và Bảng biểu
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{amsmath, amssymb}
+\usepackage{indentfirst}
+\usepackage{setspace}
+\onehalfspacing
+
+% Mục 1.4: Thụt đầu dòng đoạn văn trong báo cáo chính thức
+\setlength{\parindent}{1.0cm}
+\setlength{\parskip}{4pt}
+% \setlength{\parindent}{0pt} % Bỏ comment nếu không muốn thụt đầu dòng
+
+% Mục 1.3.2: Đánh số chỉ mục cấp 1 bằng chữ số La Mã
+\renewcommand{\thesection}{\Roman{section}}
+\makeatletter
+\renewcommand*\l@section{\@dottedtocline{1}{0em}{2.5em}}
+\renewcommand*\l@subsection{\@dottedtocline{2}{2.5em}{3.2em}}
+\renewcommand*\l@subsubsection{\@dottedtocline{3}{5.7em}{4.0em}}
+\makeatother
+
+% Mục 5: Gói trình bày giải thuật
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\floatname{algorithm}{Thuật toán}
+
+% Mục 6: Gói trình bày mã nguồn VHDL (listings)
+\usepackage{xcolor}
+\usepackage{listings}
+
+\definecolor{codebg}{RGB}{246, 244, 238}
+\definecolor{codegray}{RGB}{120, 120, 120}
+\definecolor{codekw}{RGB}{140, 20, 110}
+\definecolor{codecmt}{RGB}{34, 120, 55}
+\definecolor{codestr}{RGB}{180, 45, 30}
+
+\lstdefinestyle{vhdlstyle}{
+    language=VHDL,
+    backgroundcolor=\color{codebg},
+    commentstyle=\color{codecmt}\itshape,
+    keywordstyle=\color{codekw}\bfseries,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codestr},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=8pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=4,
+    frame=single,
+    framerule=0.3pt,
+    rulecolor=\color{codegray!40}
+}
+\lstset{style=vhdlstyle}
+
+% Cấu hình Header & Footer chuẩn mẫu báo cáo TTCS2
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Báo cáo Thực tập cơ sở 2}
+\fancyhead[R]{Học viện Kỹ Thuật Mật mã\\Thực Tập cơ sở 2}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyfoot[L]{\LaTeX\ by Thanh Ngọc}
+\fancyfoot[R]{Trang \thepage}
+
+% Liên kết mục lục, hình ảnh, bảng biểu và tài liệu tham khảo
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=magenta, citecolor=red]{hyperref}
+
+% ==============================================================================
+% THÔNG TIN SINH VIÊN & ĐỀ TÀI (CHỈNH SỬA TẠI ĐÂY)
+% ==============================================================================
+\newcommand{\tenDeTai}{Thiết kế và kiểm chứng bộ cầu nối giao tiếp song công UART -- SPI mức RTL bằng ngôn ngữ VHDL trên FPGA}
+\newcommand{\tenSinhVien}{Đỗ Đại Nghĩa}
+\newcommand{\maSinhVien}{DT......}
+\newcommand{\lopSinhVien}{......}
+\newcommand{\ngayBaoCao}{Ngày 25 tháng 12 năm 2026}
+
+\begin{document}
+
+% ==============================================================================
+% TRANG BÌA (COVER PAGE)
+% ==============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{0.5cm}
+    {\Large \uppercase{Học viện Kỹ thuật Mật mã}\par}
+    \vspace{0.6cm}
+    {\large \uppercase{Khoa Điện tử Vi mạch}\par}
+    \vspace{0.3cm}
+    {\normalsize \uppercase{Bộ môn Điện tử Máy tính}\par}
+
+    \vspace{1.0cm}
+    \IfFileExists{images/logo_actvn.png}{
+        \includegraphics[width=4.6cm]{images/logo_actvn.png}
+    }{
+        \vspace{4.6cm}
+    }
+    \vspace{1.2cm}
+
+    \noindent\rule{\textwidth}{1.2pt}
+    \vspace{0.45cm}
+
+    {\huge \bfseries Báo cáo Thực tập cơ sở 2\par}
+    \vspace{0.45cm}
+    {\large \bfseries Đề tài: \tenDeTai\par}
+
+    \vspace{0.45cm}
+    \noindent\rule{\textwidth}{1.2pt}
+
+    \vspace{0.8cm}
+    {\large \bfseries Môn học: Thực Tập cơ sở 2\par}
+
+    \vspace{0.8cm}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedleft\arraybackslash}X}
+        \textit{Sinh viên thực hiện:} & \textit{Giảng viên hướng dẫn:} \\
+        \textbf{\tenSinhVien} & \textbf{ThS. Nguyễn Thanh Ngọc} \\
+        MSSV: \maSinhVien & \\
+    \end{tabularx}
+
+    \vfill
+    {\large \ngayBaoCao\par}
+    \vspace*{0.5cm}
+\end{titlepage}
+
+% Bắt đầu đánh số Trang 1 từ trang Mục lục theo đúng mẫu template
+\setcounter{page}{1}
+
+% ==============================================================================
+% MỤC LỤC, DANH MỤC HÌNH VẼ & BẢNG BIỂU
+% ==============================================================================
+\tableofcontents
+\newpage
+\listoffigures
+\listoftables
+\newpage
+
+% ==============================================================================
+% NỘI DUNG CÁC PHẦN CỦA BÁO CÁO (Mục 1.6: Chia nhỏ nội dung với \input)
+% ==============================================================================
+\input{sections/00_mo_dau}
+\input{sections/01_co_so_ly_thuyet}
+\input{sections/02_kien_truc_he_thong}
+\input{sections/03_thiet_ke_chi_tiet}
+\input{sections/04_mo_phong_kiem_chung}
+\input{sections/05_ket_luan}
+
+% ==============================================================================
+% TÀI LIỆU THAM KHẢO (Mục 8: ref/ref.tex & ref/ref.bib)
+% ==============================================================================
+\newpage
+\input{ref/ref}
+
+% ==============================================================================
+% PHỤ LỤC MÃ NGUỒN
+% ==============================================================================
+\newpage
+\appendix
+\input{sections/06_phu_luc}
+
+\end{document}

@@ -1,0 +1,25 @@
+\section{Kết luận và hướng phát triển}
+
+\subsection{Kết luận}
+Đề tài Thực tập cơ sở 2 đã hoàn thành đầy đủ các mục tiêu thiết kế và kiểm chứng bộ cầu nối chuyển đổi giao thức song công UART -- SPI mức RTL bằng ngôn ngữ VHDL trên FPGA, cụ thể đạt được các kết quả chính sau:
+\begin{enumerate}
+    \item Nghiên cứu và giải quyết trọn vẹn bài toán đồng bộ dữ liệu hai chiều giữa giao thức nối tiếp bất đồng bộ UART (khung 8N1, thứ tự LSB-first) và giao thức nối tiếp đồng bộ SPI (chuẩn Mode~0, thứ tự MSB-first).
+    \item Thiết kế thành công 5 mô-đun phần cứng khả tổng hợp (\texttt{uart\_rx}, \texttt{uart\_tx}, \texttt{spi\_master}, \texttt{uart\_to\_spi\_bridge} và \texttt{uart\_spi\_bridge\_top}) tích hợp đầy đủ các kỹ thuật thiết kế vi mạch số an toàn gồm mạch đồng bộ miền xung nhịp 2-FF, mạch lọc nhiễu giữa Start bit, cờ báo lỗi khung \texttt{frame\_err}, xung nhịp \texttt{sclk} sạch từ thanh ghi và cầu đồng bộ nhả Reset.
+    \item Tận dụng ưu thế tốc độ của bus SPI kết hợp máy trạng thái điều phối 3 bước gọn nhẹ để đạt được cơ chế hoạt động gối đầu song song (\textit{Full-Duplex Pipelining}), đáp ứng truyền nhận chuỗi khung UART liên tục sát nhau với hiệu suất băng thông đạt $100\%$.
+    \item Xây dựng hoàn chỉnh mô hình ngoại vi \texttt{spi\_slave\_model} cùng 3 kịch bản kiểm chứng tự động (\texttt{tb\_uart}, \texttt{tb\_spi}, \texttt{tb\_bridge}), tất cả đều vượt qua kiểm thử với kết quả \texttt{PASS} tuyệt đối trên Vivado Simulator (XSim).
+\end{enumerate}
+
+\subsection{Hạn chế của thiết kế hiện tại}
+Bên cạnh các kết quả đạt được, kiến trúc hiện tại vẫn tồn tại một số giới hạn phạm vi có thể tiếp tục hoàn thiện:
+\begin{itemize}
+    \item Khối \texttt{spi\_master} hiện được tối ưu cố định cho chế độ thông dụng nhất là SPI Mode~0 ($\text{CPOL} = 0$, $\text{CPHA} = 0$) với độ rộng từ dữ liệu 8-bit và điều khiển một đường chọn chip \texttt{spi\_cs\_n} duy nhất.
+    \item Hệ thống hoạt động không cần bộ đệm hàng đợi nhờ điều kiện thực tế $T_{\text{SPI}} \ll T_{\text{UART}}$; tuy nhiên trong trường hợp đặc thù nếu người dùng cấu hình tần số \texttt{SCLK} cực thấp khiến $T_{\text{SPI}} > T_{\text{UART}}$, khối cầu nối sẽ cần thêm bộ nhớ đệm để tránh bỏ lỡ khung UART đến sớm.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+Để nâng cấp bộ cầu nối thành một khối IP công nghiệp đa năng, đề tài đề xuất ba hướng phát triển tiếp theo:
+\begin{enumerate}
+    \item \textbf{Tham số hóa đa chế độ và độ rộng khung SPI:} Bổ sung các tham số \texttt{CPOL}, \texttt{CPHA} và \texttt{DATA\_WIDTH} (8/16/32-bit) vào khối \texttt{spi\_master}, đồng thời mở rộng bộ giải mã địa chỉ điều khiển nhiều đường \texttt{CS\_N} để giao tiếp với nhiều ngoại vi trên cùng một bus SPI.
+    \item \textbf{Tích hợp bộ đệm hàng đợi FIFO đồng bộ hai chiều:} Bổ sung hai khối \textit{Synchronous FIFO} ở nhánh thu và nhánh phát nhằm tách rời hoàn toàn ràng buộc tỷ lệ tốc độ giữa miền UART và miền SPI, hỗ trợ truyền gói dữ liệu khối lượng lớn (\textit{Burst Transfer}).
+    \item \textbf{Đóng gói chuẩn giao tiếp hệ thống trên chip (SoC):} Bổ sung lớp vỏ bọc giao tiếp chuẩn AXI4-Lite hoặc AXI4-Stream để đóng gói thiết kế thành khối Custom IP tái sử dụng trực tiếp trong công cụ Vivado IP Integrator.
+\end{enumerate}

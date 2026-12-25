@@ -1,0 +1,100 @@
+\section{Phân tích và thiết kế kiến trúc tổng thể hệ thống}
+
+\subsection{Phân tích yêu cầu và thông số kỹ thuật thiết kế}
+Hệ thống cầu nối giao tiếp được thiết kế nhằm đáp ứng yêu cầu chuyển tiếp trong suốt (\textit{Transparent Full-Duplex Bridging}) từng đơn vị dữ liệu 8-bit giữa máy tính chủ và ngoại vi SPI:
+\begin{itemize}
+    \item \textbf{Chiều thuận (UART $\to$ SPI):} Thu khung nối tiếp 8N1 từ máy tính, kiểm tra tính hợp lệ của Start bit và Stop bit, trích xuất byte dữ liệu 8-bit và lập tức phát ra giao diện SPI Mode~0 tới thiết bị ngoại vi.
+    \item \textbf{Chiều ngược (SPI $\to$ UART):} Thu nhận đồng thời byte phản hồi từ thiết bị ngoại vi trên đường \texttt{MISO} trong chính phiên truyền SPI đó, sau đó tự động đóng khung 8N1 và phát trả về máy tính qua đường \texttt{uart\_tx}.
+    \item \textbf{Tính liên tục và tham số hóa:} Hệ thống phải cho phép tiếp nhận chuỗi nhiều khung UART truyền nối tiếp sát nhau không khoảng nghỉ (\textit{Back-to-Back Frames}) mà không bị trễ nhịp hay mất byte. Đồng thời, các hệ số chia xung nhịp phải được tham số hóa ở mức đỉnh để dễ dàng thích ứng với cả môi trường thực thi phần cứng lẫn môi trường mô phỏng tăng tốc.
+\end{itemize}
+
+Các thông số kỹ thuật và cấu hình tham số của hệ thống được xác lập chi tiết trong Bảng~\ref{tab:system_specs}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.1cm}|>{\centering\arraybackslash}p{2.7cm}|>{\centering\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Thông số kỹ thuật} & \textbf{Cấu hình phần cứng} & \textbf{Cấu hình mô phỏng} & \textbf{Ghi chú kỹ thuật} \\
+        \hline
+        Tần số xung nhịp $f_{\text{CLK}}$ & $100\text{ MHz}$ & $10\text{ MHz}$ / $100\text{ MHz}$ & Xung nhịp đồng bộ toàn cục \\
+        \hline
+        Định dạng khung UART & 8N1, LSB-first & 8N1, LSB-first & 1 Start, 8 Data, 1 Stop bit \\
+        \hline
+        Tốc độ truyền UART & $115200\text{ bps}$ & $115200\text{ bps}$ & Sai số $< 0.25\%$ \\
+        \hline
+        Tham số \texttt{CLK\_PER\_BIT} & $868$ & $87$ (ở $10\text{ MHz}$) & Tính theo Công thức~(\ref{eq:clk_per_bit}) \\
+        \hline
+        Chế độ giao tiếp SPI & Mode 0 (MSB-first) & Mode 0 (MSB-first) & $\text{CPOL} = 0$, $\text{CPHA} = 0$ \\
+        \hline
+        Tham số \texttt{SPI\_CLK\_DIV} & $16$ & $4$ & Số chu kỳ \texttt{clk} trên $1/2$ chu kỳ \texttt{SCLK} \\
+        \hline
+        Tần số xung nhịp $f_{\text{SCLK}}$ & $3.125\text{ MHz}$ & $1.25$ / $12.5\text{ MHz}$ & Tính theo Công thức~(\ref{eq:f_sclk}) \\
+        \hline
+        Cơ chế Reset hệ thống & Tích cực mức cao & Tích cực mức cao & Đồng bộ nhả Reset 2 tầng FF \\
+        \hline
+    \end{tabularx}
+    \caption{Bảng thông số kỹ thuật và tham số cấu hình của hệ thống cầu nối UART -- SPI}
+    \label{tab:system_specs}
+\end{table}
+
+\subsection{Kiến trúc phân cấp các khối chức năng}
+Hệ thống được tổ chức theo kiến trúc phân cấp mô-đun rõ ràng bên trong thực thể mức đỉnh \texttt{uart\_spi\_bridge\_top}. Hình~\ref{fig:block_diagram} thể hiện sơ đồ khối tổng quát và toàn bộ các đường tín hiệu liên kết giữa máy tính điều khiển (\texttt{PC}), bốn khối chức năng xử lý dữ liệu trên FPGA (\texttt{UART RX}, \texttt{UART TX}, \texttt{BRIDGE}, \texttt{SPI MASTER}) và thiết bị ngoại vi đích (\texttt{SPI SLAVE}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{images/block_diagram.jpg}
+    \caption{Sơ đồ khối kiến trúc tổng quát và luồng tín hiệu hệ thống cầu nối UART -- SPI}
+    \label{fig:block_diagram}
+\end{figure}
+
+Vai trò cụ thể của từng khối phần cứng trong kiến trúc trên Hình~\ref{fig:block_diagram} như sau:
+\begin{enumerate}
+    \item \textbf{Khối thu nối tiếp \texttt{UART RX} (\texttt{uart\_rx.vhd}):} Tiếp nhận tín hiệu nối tiếp \texttt{uart\_rx} từ máy tính, thực hiện đồng bộ hóa miền xung nhịp, lọc gai nhiễu tại tâm điểm bit bắt đầu và chuyển đổi nối tiếp sang song song 8-bit. Khi kiểm tra Stop bit hợp lệ, khối chốt byte thu được lên bus \texttt{rx\_data[7:0]} đồng thời phát xung thông báo \texttt{rx\_done} rộng đúng một chu kỳ xung nhịp sang khối cầu nối.
+    \item \textbf{Khối điều phối cầu nối \texttt{BRIDGE} (\texttt{uart\_to\_spi\_bridge.vhd}):} Đóng vai trò máy trạng thái trung tâm điều khiển bắt tay giữa ba khối thu/phát. Khối nhận cặp tín hiệu \texttt{(rx\_data, rx\_done)} từ \texttt{UART RX} để nạp sang \texttt{spi\_tx\_data[7:0]} và kích hoạt xung \texttt{spi\_start}; sau đó chờ xung hoàn tất \texttt{spi\_done} từ \texttt{SPI MASTER} để thu nhận \texttt{spi\_rx\_data[7:0]}, kiểm tra trạng thái rảnh \texttt{tx\_busy} rồi chuyển sang \texttt{tx\_data[7:0]} kèm xung \texttt{tx\_start}.
+    \item \textbf{Khối chủ ngoại vi \texttt{SPI MASTER} (\texttt{spi\_master.vhd}):} Quản lý trực tiếp phiên truyền đồng bộ 4 dây (\texttt{spi\_cs\_n}, \texttt{spi\_sclk}, \texttt{spi\_mosi}, \texttt{spi\_miso}) giao tiếp với \texttt{SPI SLAVE}. Trong mỗi phiên kích hoạt, khối vừa dịch tuần tự 8 bit từ MSB xuống LSB ra chân \texttt{spi\_mosi}, vừa lấy mẫu 8 bit phản hồi trên chân \texttt{spi\_miso} theo chuẩn Mode~0.
+    \item \textbf{Khối phát nối tiếp \texttt{UART TX} (\texttt{uart\_tx.vhd}):} Nhận byte phản hồi song song \texttt{tx\_data[7:0]} khi có xung \texttt{tx\_start}, đóng gói thêm Start bit (\texttt{'0'}) và Stop bit (\texttt{'1'}) để dịch nối tiếp LSB-first về máy tính qua đường \texttt{uart\_tx}, đồng thời dựng cờ \texttt{tx\_busy} ở mức cao suốt 10 chu kỳ bit truyền.
+    \item \textbf{Mạch đồng bộ Reset mức đỉnh (\texttt{p\_rst\_sync} trong \texttt{uart\_spi\_bridge\_top.vhd}):} Sử dụng thanh ghi dịch 2-bit \texttt{rst\_sync} khởi tạo ở \texttt{"11"}. Khi ngõ vào \texttt{rst = '1'}, thanh ghi lập tức đặt về \texttt{"11"} kéo tín hiệu nội bộ \texttt{rst\_i = '1'}; khi \texttt{rst = '0'}, giá trị \texttt{'0'} được dịch qua hai sườn lên liên tiếp của \texttt{clk} trước khi giải phóng \texttt{rst\_i} xuống \texttt{'0'} cho toàn bộ bốn khối con.
+\end{enumerate}
+
+\subsection{Đặc tả giao diện mức đỉnh và chu trình truyền dữ liệu hai chiều}
+Thực thể mức đỉnh \texttt{uart\_spi\_bridge\_top} đóng gói toàn bộ hệ thống thành một khối phần cứng độc lập với danh sách tham số và cổng giao tiếp ngoài được đặc tả tại Bảng~\ref{tab:top_ports}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{|l|c|c|c|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Tên định danh} & \textbf{Phân loại} & \textbf{Chiều} & \textbf{Độ rộng} & \textbf{Chức năng} \\
+        \hline
+        \texttt{CLK\_PER\_BIT} & Generic & -- & \texttt{positive} & Số chu kỳ \texttt{clk} trên mỗi bit UART (mặc định $868$). \\
+        \hline
+        \texttt{SPI\_CLK\_DIV} & Generic & -- & \texttt{positive} & Số chu kỳ \texttt{clk} trên mỗi nửa chu kỳ \texttt{spi\_sclk} (mặc định $16$). \\
+        \hline
+        \texttt{clk} & Port & \texttt{in} & 1 bit & Xung nhịp hệ thống cấp cho toàn bộ mạch đồng bộ. \\
+        \hline
+        \texttt{rst} & Port & \texttt{in} & 1 bit & Tín hiệu khởi tạo lại hệ thống, tích cực mức cao (\texttt{'1'}). \\
+        \hline
+        \texttt{uart\_rx} & Port & \texttt{in} & 1 bit & Chân nhận dữ liệu nối tiếp bất đồng bộ từ máy tính. \\
+        \hline
+        \texttt{uart\_tx} & Port & \texttt{out} & 1 bit & Chân phát dữ liệu nối tiếp bất đồng bộ trả về máy tính. \\
+        \hline
+        \texttt{spi\_sclk} & Port & \texttt{out} & 1 bit & Xung nhịp đồng bộ SPI Mode~0 cấp cho thiết bị ngoại vi. \\
+        \hline
+        \texttt{spi\_mosi} & Port & \texttt{out} & 1 bit & Đường dữ liệu nối tiếp hướng từ Master sang Slave. \\
+        \hline
+        \texttt{spi\_miso} & Port & \texttt{in} & 1 bit & Đường dữ liệu nối tiếp hướng từ Slave trả về Master. \\
+        \hline
+        \texttt{spi\_cs\_n} & Port & \texttt{out} & 1 bit & Chân chọn chip ngoại vi SPI, tích cực mức thấp (\texttt{'0'}). \\
+        \hline
+        \texttt{frame\_err} & Port & \texttt{out} & 1 bit & Cờ báo lỗi khung truyền khi Stop bit của UART không bằng \texttt{'1'}. \\
+        \hline
+    \end{tabularx}
+    \caption{Đặc tả tham số Generic và cổng giao tiếp mức đỉnh của \texttt{uart\_spi\_bridge\_top}}
+    \label{tab:top_ports}
+\end{table}
+
+Chu trình vận hành khép kín cho một giao dịch dữ liệu hai chiều diễn ra liền mạch như sau: Khi máy tính truyền một byte lệnh qua đường \texttt{uart\_rx} (truyền bit thấp trước), khối \texttt{UART RX} thu thập đủ 8 bit dữ liệu, kiểm chứng Stop bit rồi đặt byte hoàn chỉnh lên \texttt{rx\_data} cùng xung \texttt{rx\_done}. Ngay tại sườn lên kế tiếp của \texttt{clk}, khối \texttt{BRIDGE} chốt giá trị này sang \texttt{spi\_tx\_data} và kích hoạt \texttt{SPI MASTER}. Khối \texttt{SPI MASTER} hạ \texttt{spi\_cs\_n} xuống mức thấp, phát 8 xung \texttt{spi\_sclk} để đẩy byte lệnh (theo thứ tự bit cao trước) sang \texttt{SPI SLAVE}, đồng thời thu về byte trạng thái/dữ liệu phản hồi từ \texttt{SPI SLAVE} qua đường \texttt{spi\_miso}. Khi phiên truyền SPI kết thúc, khối \texttt{BRIDGE} chuyển byte phản hồi sang \texttt{UART TX} để đóng khung 8N1 và phát trả về máy tính trên đường \texttt{uart\_tx}.
+\newpage

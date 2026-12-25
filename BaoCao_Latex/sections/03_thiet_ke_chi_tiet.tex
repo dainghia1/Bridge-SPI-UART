@@ -1,0 +1,240 @@
+\section{Thiết kế chi tiết các khối RTL và lưu đồ thuật toán}
+
+\subsection{Thiết kế khối thu UART (\texttt{uart\_rx})}
+
+\subsubsection{Giao diện tín hiệu và cấu trúc thanh ghi nội bộ}
+Khối \texttt{uart\_rx} được xây dựng từ hai tiến trình đồng bộ tách biệt: tiến trình đồng bộ miền xung nhịp \texttt{p\_sync} và tiến trình máy trạng thái thu dữ liệu \texttt{p\_rx}. Giao diện cổng vào/ra của khối được trình bày trong Bảng~\ref{tab:ports_uart_rx}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|c|c|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Tên tín hiệu} & \textbf{Chiều} & \textbf{Độ rộng} & \textbf{Mô tả chức năng} \\
+        \hline
+        \texttt{clk} & \texttt{in} & 1 bit & Xung nhịp hệ thống đồng bộ ở sườn lên. \\
+        \hline
+        \texttt{rst} & \texttt{in} & 1 bit & Tín hiệu Reset đồng bộ nội bộ tích cực mức cao (\texttt{'1'}). \\
+        \hline
+        \texttt{rx} & \texttt{in} & 1 bit & Đường nhận chuỗi bit nối tiếp bất đồng bộ chuẩn 8N1. \\
+        \hline
+        \texttt{data\_out} & \texttt{out} & 8 bit & Thanh ghi lưu byte dữ liệu thu được khi khung truyền hợp lệ. \\
+        \hline
+        \texttt{done} & \texttt{out} & 1 bit & Xung báo hoàn tất thu 1 byte hợp lệ (độ rộng 1 chu kỳ \texttt{clk}). \\
+        \hline
+        \texttt{frame\_err} & \texttt{out} & 1 bit & Xung cảnh báo lỗi khung truyền khi Stop bit ở mức \texttt{'0'}. \\
+        \hline
+    \end{tabularx}
+    \caption{Đặc tả các cổng giao tiếp của khối thu \texttt{uart\_rx}}
+    \label{tab:ports_uart_rx}
+\end{table}
+
+Trong tiến trình \texttt{p\_sync}, tín hiệu đầu vào \texttt{rx} đi nối tiếp qua ba thanh ghi Flip-Flop khởi tạo ở mức nghỉ \texttt{'1'}: \texttt{rx\_meta}, \texttt{rx\_sync} và \texttt{rx\_prev}. Hai tầng đầu tiên (\texttt{rx\_meta}, \texttt{rx\_sync}) tạo thành mạch đồng bộ 2-FF khử hiện tượng siêu ổn định~\cite{cummings2008cdc}, trong khi thanh ghi thứ ba (\texttt{rx\_prev}) lưu giá trị của chu kỳ trước đó để tổ hợp so sánh \texttt{(rx\_prev = '1' and rx\_sync = '0')} phát hiện chính xác thời điểm xuất hiện sườn xuống của Start bit.
+
+\subsubsection{Nguyên lý hoạt động và lưu đồ thuật toán}
+Lưu đồ thuật toán điều khiển máy trạng thái bốn bước (\texttt{IDLE}, \texttt{START}, \texttt{DATA}, \texttt{STOP}) của khối \texttt{uart\_rx} được thể hiện trên Hình~\ref{fig:fsm_uart_rx}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{images/fsm_uart_rx.png}
+    \caption{Lưu đồ thuật toán khối thu UART (\texttt{uart\_rx})}
+    \label{fig:fsm_uart_rx}
+\end{figure}
+
+Hoạt động chi tiết của máy trạng thái trên Hình~\ref{fig:fsm_uart_rx} diễn ra qua bốn pha:
+\begin{enumerate}
+    \item \textbf{Trạng thái \texttt{IDLE}:} Bộ đếm chu kỳ \texttt{clk\_count} được giữ ở $0$, hai cờ xung \texttt{done} và \texttt{frame\_err} mặc định ở mức \texttt{'0'}. Khi phát hiện điều kiện sườn xuống \texttt{rx\_prev = '1'} và \texttt{rx\_sync = '0'}, máy trạng thái chuyển sang \texttt{START}.
+    \item \textbf{Trạng thái \texttt{START}:} Bộ đếm \texttt{clk\_count} tăng dần đến ngưỡng nửa chu kỳ bit $(\text{CLK\_PER\_BIT} - 1)/2$. Tại điểm giữa Start bit này, mạch xóa \texttt{clk\_count}, đặt chỉ số bit \texttt{bit\_index <= 0} và kiểm tra lại mức logic \texttt{rx\_sync}. Nếu \texttt{rx\_sync = '0'}, Start bit được xác nhận hợp lệ và máy chuyển sang \texttt{DATA}; ngược lại nếu \texttt{rx\_sync = '1'}, xung thấp vừa qua chỉ là gai nhiễu ngắn nên máy quay trở về \texttt{IDLE}.
+    \item \textbf{Trạng thái \texttt{DATA}:} Bộ đếm \texttt{clk\_count} đếm đủ một chu kỳ bit nguyên ($\text{CLK\_PER\_BIT} - 1$) để tiếp cận đúng tâm điểm của từng bit dữ liệu. Tại mỗi lần chạm ngưỡng, bit \texttt{rx\_sync} được ghép vào vị trí MSB và đẩy thanh ghi dịch sang phải theo phép gán \texttt{rx\_shift <= rx\_sync \& rx\_shift(7 downto 1)}. Nhờ cơ chế dịch phải 8 lần liên tiếp khi \texttt{bit\_index} tăng từ $0$ đến $7$, bit đầu tiên thu được ($D_0$ -- LSB) dịch chuyển dần về đúng vị trí \texttt{rx\_shift(0)}, còn bit cuối cùng ($D_7$ -- MSB) nằm tại \texttt{rx\_shift(7)}. Khi hoàn tất bit thứ 8 (\texttt{bit\_index = 7}), máy đặt lại \texttt{bit\_index <= 0} và chuyển sang \texttt{STOP}.
+    \item \textbf{Trạng thái \texttt{STOP}:} Sau khi đếm thêm đúng $\text{CLK\_PER\_BIT} - 1$ chu kỳ để đi tới giữa Stop bit, mạch kiểm tra \texttt{rx\_sync = '1'}. Nếu điều kiện thỏa mãn, giá trị \texttt{rx\_shift} mới được chốt ra thanh ghi ngõ ra \texttt{data\_out} đồng thời bật cờ \texttt{done <= '1'} trong một chu kỳ xung nhịp. Nếu \texttt{rx\_sync = '0'}, mạch giữ nguyên giá trị hợp lệ cũ trên \texttt{data\_out}, kích hoạt xung báo lỗi \texttt{frame\_err <= '1'} và trở về \texttt{IDLE}.
+\end{enumerate}
+
+\subsection{Thiết kế khối phát UART (\texttt{uart\_tx})}
+
+\subsubsection{Giao diện tín hiệu và cấu trúc thanh ghi dịch 9-bit}
+Khối \texttt{uart\_tx} thực hiện chuyển đổi byte dữ liệu song song 8-bit thành dòng bit nối tiếp chuẩn 8N1. Các cổng giao tiếp của khối được mô tả tại Bảng~\ref{tab:ports_uart_tx}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|c|c|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Tên tín hiệu} & \textbf{Chiều} & \textbf{Độ rộng} & \textbf{Mô tả chức năng} \\
+        \hline
+        \texttt{clk} & \texttt{in} & 1 bit & Xung nhịp hệ thống đồng bộ ở sườn lên. \\
+        \hline
+        \texttt{rst} & \texttt{in} & 1 bit & Tín hiệu Reset tích cực mức cao (\texttt{'1'}). \\
+        \hline
+        \texttt{start} & \texttt{in} & 1 bit & Xung kích hoạt bắt đầu phát khung UART mới (khi \texttt{busy = '0'}). \\
+        \hline
+        \texttt{data\_in} & \texttt{in} & 8 bit & Byte dữ liệu song song 8-bit cần đóng khung phát đi. \\
+        \hline
+        \texttt{tx} & \texttt{out} & 1 bit & Đường phát nối tiếp UART (duy trì mức \texttt{'1'} khi rảnh). \\
+        \hline
+        \texttt{busy} & \texttt{out} & 1 bit & Cờ báo bộ phát đang bận truyền khung 10-bit. \\
+        \hline
+    \end{tabularx}
+    \caption{Đặc tả các cổng giao tiếp của khối phát \texttt{uart\_tx}}
+    \label{tab:ports_uart_tx}
+\end{table}
+
+Để tối giản phần cứng điều khiển, khối \texttt{uart\_tx} không tách thành nhiều trạng thái rời rạc cho từng trường của khung tin mà sử dụng cờ trạng thái \texttt{s\_busy} kết hợp thanh ghi dịch 9-bit \texttt{tx\_shift(8 downto 0)} và bộ đếm vị trí \texttt{bit\_index} có dải giá trị từ $0$ đến $9$.
+
+\subsubsection{Nguyên lý hoạt động và lưu đồ thuật toán}
+Lưu đồ thuật toán của khối phát \texttt{uart\_tx} được trình bày trên Hình~\ref{fig:fsm_uart_tx}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.76\textwidth]{images/fsm_uart_tx.png}
+    \caption{Lưu đồ thuật toán khối phát UART (\texttt{uart\_tx})}
+    \label{fig:fsm_uart_tx}
+\end{figure}
+
+Quy trình định thời và dịch dữ liệu trên Hình~\ref{fig:fsm_uart_tx} hoạt động như sau:
+\begin{itemize}
+    \item Khi bộ phát đang ở trạng thái rảnh (\texttt{busy = '0'}), đường \texttt{tx} được giữ cố định ở mức cao \texttt{'1'}. Ngay khi nhận xung kích hoạt \texttt{start = '1'}, mạch nạp đồng thời Stop bit \texttt{'1'} và 8 bit dữ liệu vào thanh ghi dịch 9-bit theo cấu trúc \texttt{tx\_shift <= '1' \& data\_in}, hạ ngay ngõ ra \texttt{tx <= '0'} để phát \textbf{Start bit}, bật cờ \texttt{busy <= '1'} và đặt lại \texttt{clk\_count <= 0}, \texttt{bit\_index <= 0}.
+    \item Trong thời gian \texttt{busy = '1'}, bộ đếm \texttt{clk\_count} đếm từ $0$ đến $\text{CLK\_PER\_BIT} - 1$ để duy trì độ rộng chính xác cho từng bit trên đường truyền.
+    \item Mỗi khi kết thúc một chu kỳ bit, nếu \texttt{bit\_index} chưa đạt tới $9$, mạch xuất bit thấp nhất hiện tại \texttt{tx <= tx\_shift(0)}, dịch phải thanh ghi \texttt{tx\_shift <= '1' \& tx\_shift(8 downto 1)} và tăng \texttt{bit\_index} thêm $1$. Nhờ đó, 8 lần chuyển tiếp tương ứng \texttt{bit\_index} từ $0$ đến $7$ sẽ phát lần lượt $D_0 \dots D_7$ (đúng chuẩn LSB-first), và lần chuyển tiếp ứng với \texttt{bit\_index = 8} sẽ đẩy bit \texttt{'1'} đã ghép sẵn ra chân \texttt{tx} làm \textbf{Stop bit}.
+    \item Khi Stop bit cũng được giữ trọn vẹn đủ $\text{CLK\_PER\_BIT}$ chu kỳ xung nhịp (lúc này \texttt{bit\_index = 9}), mạch hạ cờ \texttt{busy <= '0'} để báo hoàn tất khung truyền và sẵn sàng tiếp nhận yêu cầu phát kế tiếp ngay ở chu kỳ sau.
+\end{itemize}
+
+\subsection{Thiết kế khối chủ SPI Mode 0 (\texttt{spi\_master})}
+
+\subsubsection{Giao diện tín hiệu và cơ chế tạo xung nhịp sạch}
+Khối \texttt{spi\_master} đảm nhận vai trò tạo xung nhịp đồng bộ \texttt{sclk}, điều khiển đường chọn chip \texttt{cs\_n} và trao đổi song công thanh ghi dịch 8-bit với ngoại vi. Bảng~\ref{tab:ports_spi_master} tổng hợp các cổng tín hiệu của khối.
+
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|c|c|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Tên tín hiệu} & \textbf{Chiều} & \textbf{Độ rộng} & \textbf{Mô tả chức năng} \\
+        \hline
+        \texttt{clk}, \texttt{rst} & \texttt{in} & 1 bit & Xung nhịp hệ thống và tín hiệu Reset mức cao. \\
+        \hline
+        \texttt{start} & \texttt{in} & 1 bit & Xung kích hoạt bắt đầu phiên trao đổi SPI 8-bit. \\
+        \hline
+        \texttt{mosi\_data\_in} & \texttt{in} & 8 bit & Byte dữ liệu song song nạp vào để phát sang Slave. \\
+        \hline
+        \texttt{miso\_data\_out} & \texttt{out} & 8 bit & Byte dữ liệu thu nhận hoàn chỉnh từ Slave sau phiên truyền. \\
+        \hline
+        \texttt{done} & \texttt{out} & 1 bit & Xung báo kết thúc phiên giao tiếp SPI (rộng 1 chu kỳ \texttt{clk}). \\
+        \hline
+        \texttt{busy} & \texttt{out} & 1 bit & Cờ báo khối SPI đang thực hiện phiên truyền (\texttt{state /= IDLE}). \\
+        \hline
+        \texttt{sclk} & \texttt{out} & 1 bit & Xung nhịp đồng bộ SPI Mode~0 ($\text{CPOL}=0$). \\
+        \hline
+        \texttt{mosi} & \texttt{out} & 1 bit & Đường dữ liệu nối tiếp phát sang Slave (MSB-first). \\
+        \hline
+        \texttt{miso} & \texttt{in} & 1 bit & Đường dữ liệu nối tiếp nhận về từ Slave (MSB-first). \\
+        \hline
+        \texttt{cs\_n} & \texttt{out} & 1 bit & Tín hiệu chọn chip ngoại vi tích cực mức thấp (\texttt{'0'}). \\
+        \hline
+    \end{tabularx}
+    \caption{Đặc tả các cổng giao tiếp của khối chủ \texttt{spi\_master}}
+    \label{tab:ports_spi_master}
+\end{table}
+
+Xung nhịp ngõ ra \texttt{sclk} được dẫn trực tiếp từ thanh ghi Flip-Flop nội bộ \texttt{s\_sclk}. Bộ đếm chia tần \texttt{div\_count} đếm từ $0$ đến $\text{CLK\_DIV} - 1$ rồi đảo trạng thái \texttt{s\_sclk <= not s\_sclk}, tạo ra sóng vuông có chu kỳ nhiệm vụ (\textit{Duty Cycle}) đúng $50\%$ và tuyệt đối không có gai nhiễu.
+
+\subsubsection{Nguyên lý hoạt động và lưu đồ thuật toán}
+Lưu đồ thuật toán ba trạng thái (\texttt{IDLE}, \texttt{TRANSFER}, \texttt{HOLD}) của khối \texttt{spi\_master} được trình bày trên Hình~\ref{fig:fsm_spi_master}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.80\textwidth]{images/fsm_spi_master.png}
+    \caption{Lưu đồ thuật toán khối chủ SPI Mode 0 (\texttt{spi\_master})}
+    \label{fig:fsm_spi_master}
+\end{figure}
+
+Quá trình thực thi một phiên trao đổi song công Mode~0 trên Hình~\ref{fig:fsm_spi_master} tuân thủ chặt chẽ trình tự định thời sau:
+\begin{enumerate}
+    \item \textbf{Trạng thái \texttt{IDLE}:} Duy trì \texttt{sclk <= '0'} và \texttt{cs\_n <= '1'}. Khi nhận xung \texttt{start = '1'}, mạch chốt byte cần phát vào \texttt{shift\_tx <= mosi\_data\_in}, đồng thời xuất ngay bit trọng số cao nhất \texttt{mosi <= mosi\_data\_in(7)} và kéo \texttt{cs\_n <= '0'}. Việc xuất sẵn MSB cùng lúc hạ \texttt{cs\_n} đảm bảo dữ liệu trên đường \texttt{mosi} ổn định trước sườn lên đầu tiên của \texttt{sclk} đúng bằng khoảng thời gian $\text{CLK\_DIV}$ chu kỳ xung nhịp hệ thống.
+    \item \textbf{Trạng thái \texttt{TRANSFER}:} Mỗi khi \texttt{div\_count} đếm tới $\text{CLK\_DIV} - 1$, mạch đặt lại \texttt{div\_count <= 0}, đảo mức \texttt{s\_sclk} và phân nhánh theo hướng cạnh xung nhịp vừa tạo ra:
+    \begin{itemize}
+        \item \textit{Tại sườn lên của \texttt{sclk} (\texttt{s\_sclk} chuyển từ \texttt{'0'} lên \texttt{'1'}):} Mạch lấy mẫu đường \texttt{miso} và dịch trái vào thanh ghi thu theo lệnh \texttt{shift\_rx <= shift\_rx(6 downto 0) \& miso}.
+        \item \textit{Tại sườn xuống của \texttt{sclk} (\texttt{s\_sclk} chuyển từ \texttt{'1'} xuống \texttt{'0'}):} Mạch đẩy bit tiếp theo ra đường phát \texttt{mosi <= shift\_tx(6)} và dịch trái thanh ghi phát \texttt{shift\_tx <= shift\_tx(6 downto 0) \& '0'}. Nếu bộ đếm bit \texttt{bit\_cnt} chưa bằng $7$, mạch tăng \texttt{bit\_cnt <= bit\_cnt + 1} để tiếp tục chu kỳ xung kế tiếp; khi hoàn tất sườn xuống thứ 8 (\texttt{bit\_cnt = 7}), mạch xóa \texttt{bit\_cnt <= 0} và chuyển sang trạng thái \texttt{HOLD}.
+    \end{itemize}
+    \item \textbf{Trạng thái \texttt{HOLD}:} Mạch giữ nguyên \texttt{sclk = '0'} và \texttt{cs\_n = '0'} thêm đúng $\text{CLK\_DIV}$ chu kỳ xung nhịp hệ thống để đảm bảo thời gian giữ chân chọn chip (\textit{CS Hold Time}) cho thiết bị ngoại vi. Kết thúc pha này, mạch nâng \texttt{cs\_n <= '1'}, cập nhật trọn vẹn byte thu được ra cổng \texttt{miso\_data\_out <= shift\_rx}, bật xung \texttt{done <= '1'} và quay về \texttt{IDLE}.
+\end{enumerate}
+
+\subsection{Thiết kế khối điều phối cầu nối (\texttt{uart\_to\_spi\_bridge}) và cơ chế hoạt động gối đầu}
+
+\subsubsection{Giao diện bắt tay trung tâm và lưu đồ thuật toán}
+Khối \texttt{uart\_to\_spi\_bridge} kết nối trực tiếp các tín hiệu điều khiển và bus dữ liệu 8-bit giữa ba mô-đun giao thức theo đặc tả tại Bảng~\ref{tab:ports_bridge}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{|l|l|c|c|>{\raggedright\arraybackslash}X|}
+        \hline
+        \textbf{Nhóm giao diện} & \textbf{Tên tín hiệu} & \textbf{Chiều} & \textbf{Độ rộng} & \textbf{Chức năng} \\
+        \hline
+        \multirow{2}{*}{Hệ thống} & \texttt{clk} & \texttt{in} & 1 bit & Xung nhịp hệ thống. \\
+        \cline{2-5}
+        & \texttt{rst} & \texttt{in} & 1 bit & Tín hiệu Reset đồng bộ tích cực mức cao. \\
+        \hline
+        \multirow{2}{*}{Phía \texttt{uart\_rx}} & \texttt{uart\_done} & \texttt{in} & 1 bit & Xung báo có byte mới hợp lệ từ bộ thu UART. \\
+        \cline{2-5}
+        & \texttt{uart\_data} & \texttt{in} & 8 bit & Dữ liệu 8-bit thu được từ máy tính. \\
+        \hline
+        \multirow{4}{*}{Phía \texttt{spi\_master}} & \texttt{spi\_start} & \texttt{out} & 1 bit & Xung kích hoạt khối chủ SPI bắt đầu truyền. \\
+        \cline{2-5}
+        & \texttt{spi\_tx\_data} & \texttt{out} & 8 bit & Thanh ghi đệm byte dữ liệu xuất sang \texttt{MOSI}. \\
+        \cline{2-5}
+        & \texttt{spi\_done} & \texttt{in} & 1 bit & Xung báo khối chủ SPI đã trao đổi xong 8 bit. \\
+        \cline{2-5}
+        & \texttt{spi\_rx\_data} & \texttt{in} & 8 bit & Byte phản hồi thu về từ đường \texttt{MISO}. \\
+        \hline
+        \multirow{3}{*}{Phía \texttt{uart\_tx}} & \texttt{tx\_start} & \texttt{out} & 1 bit & Xung kích hoạt bộ phát UART gửi dữ liệu về PC. \\
+        \cline{2-5}
+        & \texttt{tx\_data} & \texttt{out} & 8 bit & Thanh ghi đệm byte phản hồi nạp cho \texttt{uart\_tx}. \\
+        \cline{2-5}
+        & \texttt{tx\_busy} & \texttt{in} & 1 bit & Cờ báo bộ phát UART đang bận phát khung trước. \\
+        \hline
+    \end{tabularx}
+    \caption{Đặc tả các cổng giao tiếp bắt tay của khối điều phối \texttt{uart\_to\_spi\_bridge}}
+    \label{tab:ports_bridge}
+\end{table}
+
+Lưu đồ thuật toán của máy trạng thái ba bước (\texttt{IDLE}, \texttt{WAIT\_SPI}, \texttt{SEND\_UART}) bên trong khối điều phối cầu nối được trình bày tại Hình~\ref{fig:fsm_bridge}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{images/fsm_bridge.png}
+    \caption{Lưu đồ thuật toán khối điều phối cầu nối (\texttt{uart\_to\_spi\_bridge})}
+    \label{fig:fsm_bridge}
+\end{figure}
+
+Nguyên lý chuyển trạng thái trên Hình~\ref{fig:fsm_bridge} được thực hiện gọn nhẹ và chặt chẽ:
+\begin{itemize}
+    \item Ở đầu mỗi chu kỳ xung nhịp, hai tín hiệu kích hoạt \texttt{spi\_start} và \texttt{tx\_start} luôn được mặc định kéo về \texttt{'0'}, đảm bảo khi được bật chúng chỉ tạo ra đúng một xung đơn rộng 1 chu kỳ \texttt{clk}.
+    \item Tại trạng thái \textbf{\texttt{IDLE}}, ngay khi nhận \texttt{uart\_done = '1'}, khối chốt tức thời \texttt{spi\_tx\_data <= uart\_data}, phát xung \texttt{spi\_start <= '1'} và chuyển sang \textbf{\texttt{WAIT\_SPI}}.
+    \item Tại trạng thái \textbf{\texttt{WAIT\_SPI}}, khối đợi cho đến khi \texttt{spi\_master} hoàn thành phiên trao đổi 8-bit và trả về xung \texttt{spi\_done = '1'}. Khi đó, dữ liệu phản hồi từ ngoại vi được chốt vào thanh ghi \texttt{tx\_data <= spi\_rx\_data} và máy chuyển sang \textbf{\texttt{SEND\_UART}}.
+    \item Tại trạng thái \textbf{\texttt{SEND\_UART}}, khối kiểm tra cờ bận của bộ phát UART. Ngay khi \texttt{tx\_busy = '0'}, khối phát xung \texttt{tx\_start <= '1'} bàn giao việc phát nối tiếp cho \texttt{uart\_tx}, đồng thời tự giải phóng về ngay trạng thái \textbf{\texttt{IDLE}} mà không cần chờ \texttt{uart\_tx} phát xong 10 bit trên đường dây.
+\end{itemize}
+
+\subsubsection{Phân tích cơ chế hoạt động gối đầu song song (Full-Duplex Pipelining)}
+Đặc tính quay về trạng thái \texttt{IDLE} ngay sau khi bàn giao byte phản hồi cho \texttt{uart\_tx} cho phép toàn hệ thống vận hành theo cơ chế gối đầu song song ba tầng (\textit{Pipelined Streaming}), được minh họa trực quan trên Hình~\ref{fig:pipeline_timing}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{images/pipeline_timing.png}
+    \caption{Giản đồ thời gian hoạt động gối đầu song song (Full-Duplex Pipelining)}
+    \label{fig:pipeline_timing}
+\end{figure}
+
+Xét định lượng tại cấu hình phần cứng tiêu chuẩn ($f_{\text{CLK}} = 100\text{ MHz}$, UART $115200\text{ bps}$ với $\text{CLK\_PER\_BIT} = 868$, SPI $3.125\text{ MHz}$ với $\text{SPI\_CLK\_DIV} = 16$):
+\begin{itemize}
+    \item Thời gian truyền trọn vẹn một khung UART 10-bit trên đường dây là:
+    \begin{equation}
+        T_{\text{UART}} = 10 \times 868 \times 10\text{ ns} = 86.80\,\mu\text{s} \quad (8680\text{ chu kỳ \texttt{clk}})
+        \label{eq:t_uart}
+    \end{equation}
+    \item Trong khi đó, tổng thời gian thực hiện một phiên truyền SPI 8-bit (gồm 16 nửa chu kỳ ở pha \texttt{TRANSFER} cộng 1 nửa chu kỳ ở pha \texttt{HOLD}) chỉ bằng:
+    \begin{equation}
+        T_{\text{SPI}} = (16 + 1) \times 16 \times 10\text{ ns} = 2.72\,\mu\text{s} \quad (272\text{ chu kỳ \texttt{clk}})
+        \label{eq:t_spi}
+    \end{equation}
+\end{itemize}
+
+So sánh Công thức~(\ref{eq:t_uart}) và Công thức~(\ref{eq:t_spi}) cho thấy tốc độ hoàn tất phiên SPI nhanh hơn khung truyền UART gần $32$ lần. Như thể hiện trên Hình~\ref{fig:pipeline_timing}, ngay sau khi khung \texttt{Byte 0 (0x12)} kết thúc và máy tính lập tức truyền nối tiếp Start bit của \texttt{Byte 1 (0x13)} vào \texttt{uart\_rx}, khối \texttt{u\_bridge} chỉ cần $2.72\,\mu\text{s}$ để hoàn thành giao dịch SPI (\texttt{0x12 <-> 0xC1}), kích hoạt \texttt{uart\_tx} phát ngầm khung phản hồi \texttt{0xC1} về máy tính và quay lại \texttt{IDLE} sớm hơn thời điểm \texttt{Byte 1} thu xong tới hơn $84\,\mu\text{s}$. Tương tự, khi \texttt{Byte 1} hoàn tất việc thu và tiếp tục trải qua $2.72\,\mu\text{s}$ trao đổi SPI, khung phản hồi \texttt{0xC1} trước đó trên \texttt{uart\_tx} cũng đã phát xong ($86.80\,\mu\text{s} < 86.80\,\mu\text{s} + 2.72\,\mu\text{s}$), nên cờ \texttt{tx\_busy} chắc chắn đã về \texttt{'0'}. Nhờ sự phối hợp định thời này, hệ thống đạt thông lượng truyền dòng liên tục tối đa $100\%$ băng thông đường truyền UART mà không xảy ra nghẽn cổ chai hay rơi dữ liệu.
+\newpage
