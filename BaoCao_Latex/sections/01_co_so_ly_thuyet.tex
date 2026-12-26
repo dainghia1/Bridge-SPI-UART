@@ -11,7 +11,7 @@ Trong kiến trúc hệ thống số, bộ cầu nối giao thức (Protocol Bri
 \subsection{Chuẩn giao tiếp nối tiếp bất đồng bộ UART}
 
 \subsubsection{Cấu trúc khung dữ liệu chuẩn 8N1}
-Giao tiếp UART sử dụng hai đường tín hiệu điểm--tới--điểm độc lập gồm đường phát (\texttt{TX}) và đường thu (\texttt{RX}), cho phép truyền thông song công toàn phần. Ở cấu hình phổ biến nhất là \textbf{8N1} (8 bit dữ liệu, không dùng bit kiểm tra chẵn lẻ Parity, 1 bit dừng), một khung truyền hoàn chỉnh gồm 10 thời khoảng bit liên tiếp:
+Giao tiếp UART sử dụng hai đường tín hiệu điểm--tới--điểm độc lập gồm đường phát (\texttt{TX}) và đường thu (\texttt{RX}), cho phép truyền thông song công toàn phần. Ở cấu hình phổ biến nhất là 8N1 (8 bit dữ liệu, không dùng bit kiểm tra chẵn lẻ Parity, 1 bit dừng), một khung truyền hoàn chỉnh gồm 10 thời khoảng bit liên tiếp:
 \begin{itemize}
     \item \textbf{Trạng thái nghỉ (Idle):} Khi không có dữ liệu truyền, đường dây luôn được duy trì ở mức logic cao (\texttt{'1'}).
     \item \textbf{Bit bắt đầu (Start bit -- 1 bit):} Bộ phát kéo đường dây từ mức cao (\texttt{'1'}) xuống mức thấp (\texttt{'0'}) trong một chu kỳ bit để báo hiệu khởi đầu khung truyền mới.
@@ -28,11 +28,11 @@ Trên FPGA, bộ thu và bộ phát UART vận hành dưới xung nhịp hệ th
 
 Với tần số xung nhịp hệ thống tiêu chuẩn $f_{\text{CLK}} = 100\text{ MHz}$ trên bo mạch FPGA Digilent Arty A7-35T~\cite{digilent_arty} và tốc độ truyền $\text{Baudrate} = 115200\text{ bps}$, giá trị hệ số chia thu được là $\text{CLK\_PER\_BIT} = 868$, tương ứng tốc độ thực tế $115207.37\text{ bps}$ (sai số chỉ $0.006\%$, nhỏ hơn rất nhiều so với ngưỡng dung sai $\pm 2\%$ của giao thức UART~\cite{chu2018fpga}).
 
-Để tối ưu độ dự trữ pha trước sai lệch tần số dao động giữa hai thiết bị và loại bỏ nhiễu xung ngắn trên đường dây, khối thu áp dụng kỹ thuật \textbf{lấy mẫu tại điểm chính giữa độ rộng bit (Mid-bit Sampling)}:
+Để tối ưu độ dự trữ pha trước sai lệch tần số dao động giữa hai thiết bị và loại bỏ nhiễu xung ngắn trên đường dây, khối thu áp dụng kỹ thuật lấy mẫu tại điểm chính giữa độ rộng bit (\textit{Mid-bit Sampling}):
 \begin{itemize}
     \item Ngay khi phát hiện sườn xuống từ \texttt{'1'} sang \texttt{'0'}, bộ thu đếm đúng nửa chu kỳ bit bằng $\lfloor(\text{CLK\_PER\_BIT} - 1)/2\rfloor$ chu kỳ xung nhịp để dịch điểm kiểm tra vào chính giữa Start bit. Nếu tại thời điểm này tín hiệu trên dây đã quay về mức \texttt{'1'}, sườn xuống trước đó được xác định là gai nhiễu ngắn (\textit{Glitch}) và bị loại bỏ ngay lập tức.
     \item Khi Start bit được xác nhận hợp lệ (\texttt{'0'}), bộ thu chỉ cần đếm tiếp từng khoảng nguyên $\text{CLK\_PER\_BIT}$ chu kỳ xung nhịp để lấy mẫu chính xác tại tâm điểm của cả 8 bit dữ liệu $D_0 \dots D_7$ và Stop bit.
-    \item Tại tâm điểm của Stop bit, nếu mức logic thu được khác \texttt{'1'}, bộ thu kết luận khung dữ liệu bị sai lệch định thời, kích hoạt cờ cảnh báo \textbf{lỗi khung truyền (Framing Error)} và hủy bỏ byte lỗi để bảo vệ tầng xử lý phía sau.
+    \item Tại tâm điểm của Stop bit, nếu mức logic thu được khác \texttt{'1'}, bộ thu kết luận khung dữ liệu bị sai lệch định thời, kích hoạt cờ cảnh báo lỗi khung truyền (\textit{Framing Error}) và hủy bỏ byte lỗi để bảo vệ tầng xử lý phía sau.
 \end{itemize}
 
 \subsection{Chuẩn giao tiếp ngoại vi nối tiếp đồng bộ SPI}
@@ -46,7 +46,7 @@ Giao tiếp SPI do Motorola đề xuất~\cite{motorola_spi} hoạt động theo
     \item \texttt{CS\_N} (\textit{Chip Select, Active-Low}): Tín hiệu chọn thiết bị ngoại vi do Master điều khiển, ở mức cao (\texttt{'1'}) khi rảnh và kéo xuống mức thấp (\texttt{'0'}) để kích hoạt phiên giao tiếp.
 \end{itemize}
 
-Cốt lõi của giao tiếp SPI là kiến trúc trao đổi thanh ghi dịch vòng khép kín song công (\textit{Full-Duplex Shift-Register Exchange}). Trong mỗi chu kỳ xung nhịp \texttt{SCLK}, một bit dữ liệu từ thanh ghi phát của Master được đẩy qua đường \texttt{MOSI} vào Slave, đồng thời một bit dữ liệu từ Slave cũng được dịch qua đường \texttt{MISO} vào thanh ghi thu của Master. Sau đúng 8 xung \texttt{SCLK}, hai thiết bị hoàn tất việc hoán đổi trọn vẹn một cặp byte 8-bit theo thứ tự \textbf{MSB-first}.
+Cốt lõi của giao tiếp SPI là kiến trúc trao đổi thanh ghi dịch vòng khép kín song công (\textit{Full-Duplex Shift-Register Exchange}). Trong mỗi chu kỳ xung nhịp \texttt{SCLK}, một bit dữ liệu từ thanh ghi phát của Master được đẩy qua đường \texttt{MOSI} vào Slave, đồng thời một bit dữ liệu từ Slave cũng được dịch qua đường \texttt{MISO} vào thanh ghi thu của Master. Sau đúng 8 xung \texttt{SCLK}, hai thiết bị hoàn tất việc hoán đổi trọn vẹn một cặp byte 8-bit theo thứ tự MSB-first.
 
 \subsubsection{Các chế độ hoạt động và định thời chuẩn SPI Mode 0}
  Chuẩn SPI quy định 4 chế độ định thời dựa trên tổ hợp hai tham số: cực tính xung nhịp nghỉ \texttt{CPOL} (\textit{Clock Polarity}) và pha lấy mẫu \texttt{CPHA} (\textit{Clock Phase})~\cite{motorola_spi}, được tổng hợp tại Bảng~\ref{tab:spi_modes}.
@@ -57,7 +57,7 @@ Cốt lõi của giao tiếp SPI là kiến trúc trao đổi thanh ghi dịch v
         \hline
         \textbf{Chế độ} & \textbf{CPOL} & \textbf{CPHA} & \textbf{Mức nghỉ SCLK} & \textbf{Quy tắc lấy mẫu và dịch dữ liệu} \\
         \hline
-        \textbf{Mode 0} & 0 & 0 & Mức thấp (\texttt{'0'}) & Lấy mẫu tại sườn lên ($0 \to 1$), dịch bit mới tại sườn xuống ($1 \to 0$). \\
+        Mode 0 & 0 & 0 & Mức thấp (\texttt{'0'}) & Lấy mẫu tại sườn lên ($0 \to 1$), dịch bit mới tại sườn xuống ($1 \to 0$). \\
         \hline
         Mode 1 & 0 & 1 & Mức thấp (\texttt{'0'}) & Dịch bit tại sườn lên ($0 \to 1$), lấy mẫu tại sườn xuống ($1 \to 0$). \\
         \hline
@@ -70,7 +70,7 @@ Cốt lõi của giao tiếp SPI là kiến trúc trao đổi thanh ghi dịch v
     \label{tab:spi_modes}
 \end{table}
 
-Hệ thống cầu nối trong đề tài được thiết kế theo chế độ \textbf{SPI Mode 0} ($\text{CPOL} = 0$, $\text{CPHA} = 0$), là chế độ tương thích rộng rãi nhất với các vi mạch ngoại vi hiện nay. Để đảm bảo định thời chuẩn xác ở Mode~0, khối Master phải đặt sẵn bit trọng số cao nhất ($D_7$ -- MSB) lên đường \texttt{MOSI} ngay tại thời điểm kéo \texttt{CS\_N} xuống \texttt{'0'}, tạo khoảng thời gian thiết lập (\textit{CS Setup Time}) bằng nửa chu kỳ \texttt{SCLK} trước sườn lên đầu tiên. Tương tự, sau sườn xuống thứ 8 của \texttt{SCLK}, chân \texttt{CS\_N} tiếp tục được giữ ở mức \texttt{'0'} thêm nửa chu kỳ \texttt{SCLK} (\textit{CS Hold Time}) rồi mới nâng về mức \texttt{'1'}.
+Hệ thống cầu nối trong đề tài được thiết kế theo chế độ SPI Mode~0 ($\text{CPOL} = 0$, $\text{CPHA} = 0$), là chế độ tương thích rộng rãi nhất với các vi mạch ngoại vi hiện nay. Để đảm bảo định thời chuẩn xác ở Mode~0, khối Master phải đặt sẵn bit trọng số cao nhất ($D_7$ -- MSB) lên đường \texttt{MOSI} ngay tại thời điểm kéo \texttt{CS\_N} xuống \texttt{'0'}, tạo khoảng thời gian thiết lập (\textit{CS Setup Time}) bằng nửa chu kỳ \texttt{SCLK} trước sườn lên đầu tiên. Tương tự, sau sườn xuống thứ 8 của \texttt{SCLK}, chân \texttt{CS\_N} tiếp tục được giữ ở mức \texttt{'0'} thêm nửa chu kỳ \texttt{SCLK} (\textit{CS Hold Time}) rồi mới nâng về mức \texttt{'1'}.
 
 Nếu gọi $\text{CLK\_DIV}$ là số chu kỳ xung nhịp hệ thống cho mỗi nửa chu kỳ của xung \texttt{SCLK}, tần số truyền đồng bộ $f_{\text{SCLK}}$ được tính theo Công thức~(\ref{eq:f_sclk}):
 \begin{equation}

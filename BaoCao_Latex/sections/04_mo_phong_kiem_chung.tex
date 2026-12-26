@@ -1,7 +1,7 @@
 \section{Mô phỏng, thực nghiệm trên kit FPGA và đánh giá kết quả}
 
 \subsection{Chiến lược kiểm chứng phân tầng và mô hình ngoại vi giả lập}
-Quá trình kiểm chứng chức năng của hệ thống được thực hiện qua hai giai đoạn nối tiếp: kiểm chứng mô phỏng phân tầng trên công cụ \textbf{Vivado Simulator (XSim)}~\cite{xilinx_ug900} từ mức đơn vị (\textit{Unit-Level Verification}) lên mức tích hợp toàn hệ thống (\textit{System-Level Verification}), sau đó tổng hợp Bitstream và đo kiểm trực tiếp trên phần cứng \textbf{Digilent Arty A7-35T} thông qua lõi phân tích logic tích hợp \textbf{ILA}~\cite{xilinx_pg172}. Ở giai đoạn mô phỏng, tất cả các tệp kiểm thử đều được xây dựng theo cấu trúc \textbf{Self-Checking Testbench}: dữ liệu thu về ở từng giao dịch được đối chiếu tự động bằng câu lệnh \texttt{assert ... severity failure}, chỉ xác nhận hoàn tất với thông báo \texttt{PASS} khi toàn bộ các trường hợp biên và luồng dữ liệu hai chiều khớp tuyệt đối $100\%$.
+Quá trình kiểm chứng chức năng của hệ thống được thực hiện qua hai giai đoạn nối tiếp: kiểm chứng mô phỏng phân tầng trên công cụ Vivado Simulator (XSim)~\cite{xilinx_ug900} từ mức đơn vị (\textit{Unit-Level Verification}) lên mức tích hợp toàn hệ thống (\textit{System-Level Verification}), sau đó tổng hợp Bitstream và đo kiểm trực tiếp trên phần cứng Digilent Arty A7-35T thông qua lõi phân tích logic tích hợp ILA~\cite{xilinx_pg172}. Ở giai đoạn mô phỏng, tất cả các tệp kiểm thử đều được xây dựng theo cấu trúc Self-Checking Testbench: dữ liệu thu về ở từng giao dịch được đối chiếu tự động bằng câu lệnh \texttt{assert ... severity failure}, chỉ xác nhận hoàn tất với thông báo \texttt{PASS} khi toàn bộ các trường hợp biên và luồng dữ liệu hai chiều khớp tuyệt đối $100\%$.
 
 Để phục vụ kiểm chứng giao diện SPI sát với thực tế vật lý, đề tài xây dựng mô hình hành vi ngoại vi \texttt{spi\_slave\_model.vhd} (\textit{Bus Functional Model -- BFM}) hoạt động đúng chuẩn SPI Mode~0:
 \begin{itemize}
@@ -38,7 +38,7 @@ Quy trình kiểm chứng tự động hai chiều toàn hệ thống trong \tex
 \subsection{Kết quả kiểm chứng khối giao tiếp UART (\texttt{tb\_uart})}
 Bài kiểm thử đơn vị \texttt{tb\_uart} ghép vòng ngõ ra của \texttt{uart\_tx} vào ngõ vào của \texttt{uart\_rx} thông qua biểu thức điều khiển đường dây \texttt{rx\_line <= tx and tb\_line} ở tần số mô phỏng $f_{\text{CLK}} = 10\text{ MHz}$ ($\text{CLK\_PER\_BIT} = 87$, chu kỳ bit $T_{\text{bit}} = 8.7\,\mu\text{s}$) để đánh giá ba kịch bản nối tiếp nhau:
 \begin{enumerate}
-    \item \textbf{Truyền nối tiếp liên tục 8 byte (Back-to-Back Loopback):} Phát liên tiếp không khoảng nghỉ bộ 8 giá trị biên và bất đối xứng $\text{VECTORS} = \{\texttt{0x00, 0xFF, 0x12, 0x13, 0x80, 0x01, 0xC1, 0x3C}\}$ ngay khi cờ \texttt{busy} vừa hạ xuống \texttt{'0'}.
+    \item \textbf{Truyền nối tiếp liên tục 8 byte (Back-to-Back Loopback):} Phát liên tiếp không khoảng nghỉ bộ 8 giá trị biên và bất đối xứng \texttt{VECTORS} gồm \texttt{0x00}, \texttt{0xFF}, \texttt{0x12}, \texttt{0x13}, \texttt{0x80}, \texttt{0x01}, \texttt{0xC1} và \texttt{0x3C} ngay khi cờ \texttt{busy} vừa hạ xuống \texttt{'0'}.
     \item \textbf{Kiểm tra lọc gai nhiễu Start bit (Glitch Rejection):} Kéo đường \texttt{tb\_line} xuống mức \texttt{'0'} trong $1000\text{ ns}$ ($10$ chu kỳ \texttt{clk}, nhỏ hơn nửa chu kỳ bit $43$ chu kỳ \texttt{clk}).
     \item \textbf{Kiểm tra phát hiện lỗi khung (Framing Error):} Phát trực tiếp khung dữ liệu \texttt{0x5A} nhưng cưỡng bức vị trí Stop bit giữ ở mức thấp \texttt{'0'}.
 \end{enumerate}
@@ -58,10 +58,10 @@ Kết quả dạng sóng thu được trên Vivado XSim trong khoảng thời gi
 \end{itemize}
 
 \subsection{Kết quả kiểm chứng khối chủ SPI Mode 0 (\texttt{tb\_spi})}
-Bài kiểm thử \texttt{tb\_spi} kết nối trực tiếp khối \texttt{spi\_master} ($\text{CLK\_DIV} = 4$ tại xung nhịp $f_{\text{CLK}} = 100\text{ MHz}$, tạo tần số $f_{\text{SCLK}} = 12.5\text{ MHz}$) với mô hình \texttt{spi\_slave\_model}. Để loại trừ triệt để khả năng che khuất lỗi khi dữ liệu có tính đối xứng gương giữa hai chiều đọc xuôi và đọc ngược, kịch bản sử dụng 8 cặp byte \textbf{không đối xứng gương} (\textit{Non-Bit-Palindromes}):
+Bài kiểm thử \texttt{tb\_spi} kết nối trực tiếp khối \texttt{spi\_master} ($\text{CLK\_DIV} = 4$ tại xung nhịp $f_{\text{CLK}} = 100\text{ MHz}$, tạo tần số $f_{\text{SCLK}} = 12.5\text{ MHz}$) với mô hình \texttt{spi\_slave\_model}. Để loại trừ triệt để khả năng che khuất lỗi khi dữ liệu có tính đối xứng gương giữa hai chiều đọc xuôi và đọc ngược, kịch bản sử dụng 8 cặp byte không đối xứng gương (\textit{Non-Bit-Palindromes}):
 \begin{itemize}
-    \item Vector phát từ Master (\texttt{MASTER\_VEC}): \texttt{12, 13, 80, 01, 00, FF, 6B, E7}.
-    \item Vector phát từ Slave (\texttt{SLAVE\_VEC}): \texttt{C1, 83, 01, 80, FF, 00, D2, 18}.
+    \item Vector phát từ Master (\texttt{MASTER\_VEC}): \texttt{0x12}, \texttt{0x13}, \texttt{0x80}, \texttt{0x01}, \texttt{0x00}, \texttt{0xFF}, \texttt{0x6B}, \texttt{0xE7}.
+    \item Vector phát từ Slave (\texttt{SLAVE\_VEC}): \texttt{0xC1}, \texttt{0x83}, \texttt{0x01}, \texttt{0x80}, \texttt{0xFF}, \texttt{0x00}, \texttt{0xD2}, \texttt{0x18}.
 \end{itemize}
 
 \begin{figure}[H]
@@ -75,7 +75,7 @@ Phân tích dạng sóng mô phỏng từ $0$ đến $5700\text{ ns}$ trên Hìn
 \begin{itemize}
     \item Trong các khoảng nghỉ giữa hai giao dịch khi \texttt{cs\_n = 1} và \texttt{state = IDLE}, xung nhịp \texttt{sclk} giữ ổn định ở mức thấp \texttt{'0'} ($\text{CPOL} = 0$) và đường \texttt{miso} hiển thị ở trạng thái trở kháng cao \texttt{'Z'} (đường màu xanh dương trên cửa sổ sóng).
     \item Mỗi khi xuất hiện xung kích hoạt \texttt{start}, cờ \texttt{busy} lập tức chuyển lên \texttt{'1'}, \texttt{cs\_n} kéo xuống \texttt{'0'}, máy trạng thái chuyển qua \texttt{TRANSFER} phát đủ 8 chu kỳ xung \texttt{sclk}, giữ ngắn tại trạng thái \texttt{HOLD} trước khi nâng \texttt{cs\_n} về \texttt{'1'} và bật xung \texttt{done}.
-    \item Tại sườn lên thứ 8 của \texttt{sclk} trong từng khung, thanh ghi \texttt{slave\_rx[7:0]} bên phía ngoại vi chốt chính xác giá trị \texttt{mosi\_data[7:0]} đang truyền (\texttt{12, 13, 80, 01, 00, ff, 6b, e7}); ngay khi hoàn tất pha \texttt{HOLD}, cổng \texttt{miso\_data[7:0]} của Master cũng cập nhật khớp tuyệt đối với chuỗi byte phản hồi \texttt{slave\_tx[7:0]} (\texttt{c1, 83, 01, 80, ff, 00, d2, 18}). Trình mô phỏng xác nhận kết quả \texttt{PASS: tb\_spi}.
+    \item Tại sườn lên thứ 8 của \texttt{sclk} trong từng khung, thanh ghi \texttt{slave\_rx[7:0]} bên phía ngoại vi chốt chính xác giá trị \texttt{mosi\_data[7:0]} đang truyền (\texttt{12}, \texttt{13}, \texttt{80}, \texttt{01}, \texttt{00}, \texttt{ff}, \texttt{6b}, \texttt{e7}); ngay khi hoàn tất pha \texttt{HOLD}, cổng \texttt{miso\_data[7:0]} của Master cũng cập nhật khớp tuyệt đối với chuỗi byte phản hồi \texttt{slave\_tx[7:0]} (\texttt{c1}, \texttt{83}, \texttt{01}, \texttt{80}, \texttt{ff}, \texttt{00}, \texttt{d2}, \texttt{18}). Trình mô phỏng xác nhận kết quả \texttt{PASS: tb\_spi}.
 \end{itemize}
 
 \subsection{Kết quả kiểm chứng tích hợp toàn hệ thống cầu nối (\texttt{tb\_bridge})}
@@ -120,14 +120,14 @@ Bài kiểm thử mức hệ thống \texttt{tb\_bridge} thực thi trọn vẹn
 Quan sát kết quả dạng sóng toàn cục kéo dài $844.45\,\mu\text{s}$ trên Hình~\ref{fig:wave_tb_bridge} cho thấy sự vận hành đồng bộ và cơ chế gối đầu thực tế của toàn bộ hệ thống cầu nối:
 \begin{itemize}
     \item Ngay khi khung nối tiếp đầu tiên (\texttt{0x12}) vừa kết thúc trên đường \texttt{uart\_rx} ở mốc xấp xỉ $0.09\text{ ms}$, bus nội bộ \texttt{rx\_data[7:0]} và \texttt{spi\_tx\_data[7:0]} đồng loạt chốt giá trị \texttt{12}. Chân \texttt{cs\_n} lập tức hạ xuống mức \texttt{'0'} trong một khoảng thời gian rất ngắn ($6.8\,\mu\text{s}$) đi kèm chùm 8 xung \texttt{sclk} tần số cao cập nhật \texttt{slave\_rx[7:0] = 12} và thu về \texttt{spi\_rx\_data[7:0] = c1}, chuyển sang \texttt{tx\_data[7:0] = c1}.
-    \item Trên cửa sổ dạng sóng từ mốc $0.10\text{ ms}$ trở đi, quá trình phát khung phản hồi trên đường \texttt{uart\_tx} (ví dụ phát \texttt{0xC1}) diễn ra \textbf{hoàn toàn song song} với quá trình đường \texttt{uart\_rx} đang thu khung dữ liệu tiếp theo (\texttt{0x13}), đúng như phân tích lý thuyết trên giản đồ Hình~\ref{fig:pipeline_timing}.
+    \item Trên cửa sổ dạng sóng từ mốc $0.10\text{ ms}$ trở đi, quá trình phát khung phản hồi trên đường \texttt{uart\_tx} (ví dụ phát \texttt{0xC1}) diễn ra hoàn toàn song song với quá trình đường \texttt{uart\_rx} đang thu khung dữ liệu tiếp theo (\texttt{0x13}), đúng như phân tích lý thuyết trên giản đồ Hình~\ref{fig:pipeline_timing}.
     \item Sau đủ 8 giao dịch liên tiếp, bộ đếm phiên truyền SPI đạt \texttt{xfers = 8}, bộ đếm khung phản hồi UART đạt \texttt{echoes = 8}, cờ lỗi khung duy trì \texttt{frame\_err = 0}, hai mảng thu nhận \texttt{slave\_got} và \texttt{echoed} trùng khớp tuyệt đối với hằng số \texttt{SENT} và \texttt{REPLY}, đưa cờ \texttt{sim\_done} lên \texttt{TRUE} với kết luận \texttt{PASS: tb\_bridge}.
 \end{itemize}
 
 \subsection{Triển khai thực nghiệm và đo kiểm thời gian thực trên kit FPGA Arty A7-35T}
 
 \subsubsection{Tích hợp khối gỡ lỗi ILA trên Vivado Block Design và gán chân vật lý}
-Sau khi hoàn tất kiểm chứng mô phỏng, hệ thống được đưa vào công cụ Vivado IP Integrator để tổng hợp Bitstream nạp trực tiếp lên bo mạch phát triển \textbf{Digilent Arty A7-35T} (chip Artix-7 \texttt{xc7a35ticsg324-1L})~\cite{digilent_arty} hoạt động ở xung nhịp thực tế $f_{\text{CLK}} = 100\text{ MHz}$ ($\text{CLK\_PER\_BIT} = 868$ ứng với $115200\text{ bps}$, $\text{SPI\_CLK\_DIV} = 16$ ứng với $f_{\text{SCLK}} = 3.125\text{ MHz}$). Để quan sát trực tiếp tín hiệu số chạy bên trong chip theo thời gian thực, khối RTL \texttt{uart\_spi\_bridge\_top\_0} được mở rộng thêm hai bus giám sát 8-bit (\texttt{dbg\_rx\_data[7:0]}, \texttt{dbg\_spi\_rx\_data[7:0]}) và kết nối với lõi \textbf{ILA (\texttt{ila\_0})} cấu hình ở chế độ \texttt{Native} gồm 8 kênh dò (\texttt{probe0..probe7}) với độ sâu bộ nhớ lấy mẫu $16384$ chu kỳ xung nhịp~\cite{xilinx_pg172}, như thể hiện trên Hình~\ref{fig:bd_ila_design}.
+Sau khi hoàn tất kiểm chứng mô phỏng, hệ thống được đưa vào công cụ Vivado IP Integrator để tổng hợp Bitstream nạp trực tiếp lên bo mạch phát triển Digilent Arty A7-35T (chip Artix-7 \texttt{xc7a35ticsg324-1L})~\cite{digilent_arty} hoạt động ở xung nhịp thực tế $f_{\text{CLK}} = 100\text{ MHz}$ ($\text{CLK\_PER\_BIT} = 868$ ứng với $115200\text{ bps}$, $\text{SPI\_CLK\_DIV} = 16$ ứng với $f_{\text{SCLK}} = 3.125\text{ MHz}$). Để quan sát trực tiếp tín hiệu số chạy bên trong chip theo thời gian thực, khối RTL \texttt{uart\_spi\_bridge\_top\_0} được mở rộng thêm hai bus giám sát 8-bit (\texttt{dbg\_rx\_data[7:0]}, \texttt{dbg\_spi\_rx\_data[7:0]}) và kết nối với lõi ILA (\texttt{ila\_0}) cấu hình ở chế độ \texttt{Native} gồm 8 kênh dò (\texttt{probe0..probe7}) với độ sâu bộ nhớ lấy mẫu $16384$ chu kỳ xung nhịp~\cite{xilinx_pg172}, như thể hiện trên Hình~\ref{fig:bd_ila_design}.
 
 \begin{figure}[H]
     \centering
@@ -136,7 +136,7 @@ Sau khi hoàn tất kiểm chứng mô phỏng, hệ thống được đưa vào
     \label{fig:bd_ila_design}
 \end{figure}
 
- Sơ đồ gán chân vật lý (XDC Constraints) trên bo mạch Arty A7-35T được thiết lập theo Bảng~\ref{tab:xdc_pins}. Để thực hiện kiểm thử vòng lặp phần cứng trực tiếp qua chân I/O thực tế, chân phát \texttt{JA2} (\texttt{spi\_mosi\_0}) được đấu nối vòng vật lý bằng dây Jumper ngoài bo mạch sang chân thu \texttt{JA3} (\texttt{spi\_miso\_0}) trên cổng mở rộng \textbf{Pmod JA}.
+ Sơ đồ gán chân vật lý (XDC Constraints) trên bo mạch Arty A7-35T được thiết lập theo Bảng~\ref{tab:xdc_pins}. Để thực hiện kiểm thử vòng lặp phần cứng trực tiếp qua chân I/O thực tế, chân phát \texttt{JA2} (\texttt{spi\_mosi\_0}) được đấu nối vòng vật lý bằng dây Jumper ngoài bo mạch sang chân thu \texttt{JA3} (\texttt{spi\_miso\_0}) trên cổng mở rộng Pmod JA.
 
 \begin{table}[H]
     \centering
@@ -170,7 +170,7 @@ Sau khi hoàn tất kiểm chứng mô phỏng, hệ thống được đưa vào
 \end{table}
 
 \subsubsection{Phân tích kết quả bắt dạng sóng phần cứng trên ILA và Tera Term}
-Sau khi nạp tệp cấu hình \texttt{.bit} và tệp ánh xạ tín hiệu \texttt{.ltx} xuống chip thông qua \textbf{Vivado Hardware Manager}, lõi \texttt{hw\_ila\_1} được thiết lập chế độ bắt sự kiện (\textit{Trigger}) tại sườn xuống của tín hiệu \texttt{spi\_cs\_n\_0} ở vị trí mẫu thứ $2000$. Máy tính mở kết nối nối tiếp tới cổng \texttt{COM8} trên phần mềm \textbf{Tera Term} với cấu hình \texttt{115200 baud, 8N1}. Hình~\ref{fig:ila_char_a} và Hình~\ref{fig:ila_char_b} ghi lại kết quả đo đồng thời trên cửa sổ sóng phần cứng ILA và giao diện Tera Term khi truyền liên tiếp hai ký tự \texttt{'A'} (\texttt{0x41}) và \texttt{'B'} (\texttt{0x42}).
+Sau khi nạp tệp cấu hình \texttt{.bit} và tệp ánh xạ tín hiệu \texttt{.ltx} xuống chip thông qua Vivado Hardware Manager, lõi \texttt{hw\_ila\_1} được thiết lập chế độ bắt sự kiện (\textit{Trigger}) tại sườn xuống của tín hiệu \texttt{spi\_cs\_n\_0} ở vị trí mẫu thứ $2000$. Máy tính mở kết nối nối tiếp tới cổng \texttt{COM8} trên phần mềm Tera Term với cấu hình \texttt{115200 baud, 8N1}. Hình~\ref{fig:ila_char_a} và Hình~\ref{fig:ila_char_b} ghi lại kết quả đo đồng thời trên cửa sổ sóng phần cứng ILA và giao diện Tera Term khi truyền liên tiếp hai ký tự \texttt{'A'} (\texttt{0x41}) và \texttt{'B'} (\texttt{0x42}).
 
 \begin{figure}[H]
     \centering
@@ -214,13 +214,13 @@ Kết quả kiểm chứng toàn diện hệ thống qua cả môi trường mô
         \hline
         \textbf{Hạng mục kiểm chứng} & \textbf{Phạm vi và nội dung kiểm tra} & \textbf{Môi trường} & \textbf{Kết quả} \\
         \hline
-        \texttt{tb\_uart.vhd} & Loopback liên tục 8 byte biên/bất đối xứng; lọc gai nhiễu Start bit $1000\text{ ns}$; bắt lỗi khung Stop bit $= \texttt{'0'}$. & Vivado XSim ($925.15\,\mu\text{s}$) & \textbf{PASS} \\
+        \texttt{tb\_uart.vhd} & Loopback liên tục 8 byte biên/bất đối xứng; lọc gai nhiễu Start bit $1000\text{ ns}$; bắt lỗi khung Stop bit $= \texttt{'0'}$. & Vivado XSim ($925.15\,\mu\text{s}$) & PASS \\
         \hline
-        \texttt{tb\_spi.vhd} & Trao đổi song công 8 cặp byte không đối xứng gương Mode~0 ở $12.5\text{ MHz}$; kiểm tra trở kháng cao \texttt{MISO = 'Z'} và pha giữ \texttt{HOLD}. & Vivado XSim ($5.70\,\mu\text{s}$) & \textbf{PASS} \\
+        \texttt{tb\_spi.vhd} & Trao đổi song công 8 cặp byte không đối xứng gương Mode~0 ở $12.5\text{ MHz}$; kiểm tra trở kháng cao \texttt{MISO = 'Z'} và pha giữ \texttt{HOLD}. & Vivado XSim ($5.70\,\mu\text{s}$) & PASS \\
         \hline
-        \texttt{tb\_bridge.vhd} & Truyền dòng gối đầu liên tục 8 khung hai chiều PC $\leftrightarrow$ UART $\leftrightarrow$ Bridge $\leftrightarrow$ SPI Master $\leftrightarrow$ SPI Slave. & Vivado XSim ($844.45\,\mu\text{s}$) & \textbf{PASS} \\
+        \texttt{tb\_bridge.vhd} & Truyền dòng gối đầu liên tục 8 khung hai chiều PC $\leftrightarrow$ UART $\leftrightarrow$ Bridge $\leftrightarrow$ SPI Master $\leftrightarrow$ SPI Slave. & Vivado XSim ($844.45\,\mu\text{s}$) & PASS \\
         \hline
-        Thực nghiệm Kit + ILA & Tổng hợp ở $100\text{ MHz}$, nối vòng vật lý \texttt{JA2 $\leftrightarrow$ JA3}, đo sóng nội chip 8 kênh ILA và truyền nhận Tera Term $115200\text{ bps}$. & Arty A7-35T + Hardware ILA & \textbf{PASS} \\
+        Thực nghiệm Kit + ILA & Tổng hợp ở $100\text{ MHz}$, nối vòng vật lý \texttt{JA2 $\leftrightarrow$ JA3}, đo sóng nội chip 8 kênh ILA và truyền nhận Tera Term $115200\text{ bps}$. & Arty A7-35T + Hardware ILA & PASS \\
         \hline
     \end{tabularx}
     \caption{Tổng hợp kết quả kiểm chứng mô phỏng và thực nghiệm phần cứng của toàn bộ hệ thống}

@@ -7,7 +7,7 @@
     \item Thiết kế thành công 5 mô-đun phần cứng khả tổng hợp (\texttt{uart\_rx}, \texttt{uart\_tx}, \texttt{spi\_master}, \texttt{uart\_to\_spi\_bridge} và \texttt{uart\_spi\_bridge\_top}) tích hợp đầy đủ các kỹ thuật thiết kế vi mạch số an toàn gồm mạch đồng bộ miền xung nhịp 2-FF, mạch lọc nhiễu giữa Start bit, cờ báo lỗi khung \texttt{frame\_err}, xung nhịp \texttt{sclk} sạch từ thanh ghi và cầu đồng bộ nhả Reset.
     \item Tận dụng ưu thế tốc độ của bus SPI kết hợp máy trạng thái điều phối 3 bước gọn nhẹ để đạt được cơ chế hoạt động gối đầu song song (\textit{Full-Duplex Pipelining}), đáp ứng truyền nhận chuỗi khung UART liên tục sát nhau với hiệu suất băng thông đạt $100\%$.
     \item Xây dựng hoàn chỉnh mô hình ngoại vi \texttt{spi\_slave\_model} cùng 3 kịch bản kiểm chứng tự động (\texttt{tb\_uart}, \texttt{tb\_spi}, \texttt{tb\_bridge}) đạt kết quả \texttt{PASS} tuyệt đối trên Vivado Simulator (XSim).
-    \item Triển khai thực nghiệm thành công thiết kế ở xung nhịp $100\text{ MHz}$ trên bo mạch FPGA \textbf{Digilent Arty A7-35T}, kiểm chứng trực quan bằng giao diện Tera Term ($115200\text{ bps}$) kết hợp bắt dạng sóng phần cứng thời gian thực qua lõi \textbf{Vivado ILA}.
+    \item Triển khai thực nghiệm thành công thiết kế ở xung nhịp $100\text{ MHz}$ trên bo mạch FPGA Digilent Arty A7-35T, kiểm chứng trực quan bằng giao diện Tera Term ($115200\text{ bps}$) kết hợp bắt dạng sóng phần cứng thời gian thực qua lõi Vivado ILA.
 \end{enumerate}
 
 \subsection{Hạn chế của thiết kế hiện tại}
