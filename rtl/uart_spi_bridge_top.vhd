@@ -14,8 +14,8 @@ use IEEE.STD_LOGIC_1164.ALL;
 
 entity uart_spi_bridge_top is
     generic (
-        CLK_PER_BIT : positive := 868;
-        SPI_CLK_DIV : positive := 16
+        CLK_PER_BIT : integer  := 868;
+        SPI_CLK_DIV : integer := 16
     );
     port (
         clk       : in  std_logic;
@@ -29,7 +29,10 @@ entity uart_spi_bridge_top is
         spi_miso  : in  std_logic;
         spi_cs_n  : out std_logic;
 
-        frame_err : out std_logic
+        frame_err : out std_logic;
+        
+        dbg_rx_data     : out std_logic_vector(7 downto 0);
+        dbg_spi_rx_data : out std_logic_vector(7 downto 0)
     );
 end entity uart_spi_bridge_top;
 
@@ -49,6 +52,8 @@ architecture structural of uart_spi_bridge_top is
     signal tx_data     : std_logic_vector(7 downto 0);
 
 begin
+    dbg_rx_data     <= rx_data;
+    dbg_spi_rx_data <= spi_rx_data;
 
     -- Async assert, sync release reset bridge
     p_rst_sync : process(clk, rst)

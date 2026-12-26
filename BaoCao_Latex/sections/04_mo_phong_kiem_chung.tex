@@ -1,7 +1,7 @@
-\section{Mô phỏng, kiểm chứng và đánh giá kết quả}
+\section{Mô phỏng, thực nghiệm trên kit FPGA và đánh giá kết quả}
 
 \subsection{Chiến lược kiểm chứng phân tầng và mô hình ngoại vi giả lập}
-Quá trình kiểm chứng chức năng của hệ thống được thực hiện trên công cụ \textbf{Vivado Simulator (XSim)}~\cite{xilinx_ug900} theo phương pháp kiểm chứng phân tầng từ mức đơn vị (\textit{Unit-Level Verification}) lên mức tích hợp toàn hệ thống (\textit{System-Level Verification}). Tất cả các tệp kiểm thử đều được xây dựng theo cấu trúc \textbf{Self-Checking Testbench}: dữ liệu thu về ở từng giao dịch được đối chiếu tự động bằng câu lệnh \texttt{assert ... severity failure}, chỉ xác nhận hoàn tất với thông báo \texttt{PASS} khi toàn bộ các trường hợp biên và luồng dữ liệu hai chiều khớp tuyệt đối $100\%$.
+Quá trình kiểm chứng chức năng của hệ thống được thực hiện qua hai giai đoạn nối tiếp: kiểm chứng mô phỏng phân tầng trên công cụ \textbf{Vivado Simulator (XSim)}~\cite{xilinx_ug900} từ mức đơn vị (\textit{Unit-Level Verification}) lên mức tích hợp toàn hệ thống (\textit{System-Level Verification}), sau đó tổng hợp Bitstream và đo kiểm trực tiếp trên phần cứng \textbf{Digilent Arty A7-35T} thông qua lõi phân tích logic tích hợp \textbf{ILA}~\cite{xilinx_pg172}. Ở giai đoạn mô phỏng, tất cả các tệp kiểm thử đều được xây dựng theo cấu trúc \textbf{Self-Checking Testbench}: dữ liệu thu về ở từng giao dịch được đối chiếu tự động bằng câu lệnh \texttt{assert ... severity failure}, chỉ xác nhận hoàn tất với thông báo \texttt{PASS} khi toàn bộ các trường hợp biên và luồng dữ liệu hai chiều khớp tuyệt đối $100\%$.
 
 Để phục vụ kiểm chứng giao diện SPI sát với thực tế vật lý, đề tài xây dựng mô hình hành vi ngoại vi \texttt{spi\_slave\_model.vhd} (\textit{Bus Functional Model -- BFM}) hoạt động đúng chuẩn SPI Mode~0:
 \begin{itemize}
@@ -124,32 +124,113 @@ Quan sát kết quả dạng sóng toàn cục kéo dài $844.45\,\mu\text{s}$ t
     \item Sau đủ 8 giao dịch liên tiếp, bộ đếm phiên truyền SPI đạt \texttt{xfers = 8}, bộ đếm khung phản hồi UART đạt \texttt{echoes = 8}, cờ lỗi khung duy trì \texttt{frame\_err = 0}, hai mảng thu nhận \texttt{slave\_got} và \texttt{echoed} trùng khớp tuyệt đối với hằng số \texttt{SENT} và \texttt{REPLY}, đưa cờ \texttt{sim\_done} lên \texttt{TRUE} với kết luận \texttt{PASS: tb\_bridge}.
 \end{itemize}
 
-\subsection{Tổng hợp kết quả và đánh giá thiết kế}
-Kết quả thực thi toàn bộ bộ kiểm thử của dự án trên Vivado Simulator được tổng hợp tại Bảng~\ref{tab:verification_summary}.
+\subsection{Triển khai thực nghiệm và đo kiểm thời gian thực trên kit FPGA Arty A7-35T}
+
+\subsubsection{Tích hợp khối gỡ lỗi ILA trên Vivado Block Design và gán chân vật lý}
+Sau khi hoàn tất kiểm chứng mô phỏng, hệ thống được đưa vào công cụ Vivado IP Integrator để tổng hợp Bitstream nạp trực tiếp lên bo mạch phát triển \textbf{Digilent Arty A7-35T} (chip Artix-7 \texttt{xc7a35ticsg324-1L})~\cite{digilent_arty} hoạt động ở xung nhịp thực tế $f_{\text{CLK}} = 100\text{ MHz}$ ($\text{CLK\_PER\_BIT} = 868$ ứng với $115200\text{ bps}$, $\text{SPI\_CLK\_DIV} = 16$ ứng với $f_{\text{SCLK}} = 3.125\text{ MHz}$). Để quan sát trực tiếp tín hiệu số chạy bên trong chip theo thời gian thực, khối RTL \texttt{uart\_spi\_bridge\_top\_0} được mở rộng thêm hai bus giám sát 8-bit (\texttt{dbg\_rx\_data[7:0]}, \texttt{dbg\_spi\_rx\_data[7:0]}) và kết nối với lõi \textbf{ILA (\texttt{ila\_0})} cấu hình ở chế độ \texttt{Native} gồm 8 kênh dò (\texttt{probe0..probe7}) với độ sâu bộ nhớ lấy mẫu $16384$ chu kỳ xung nhịp~\cite{xilinx_pg172}, như thể hiện trên Hình~\ref{fig:bd_ila_design}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{images/bd_ila_design.jpg}
+    \caption{Sơ đồ tích hợp khối cầu nối \texttt{uart\_spi\_bridge\_top\_0} với lõi phân tích logic \texttt{ila\_0} trên Vivado Block Design}
+    \label{fig:bd_ila_design}
+\end{figure}
+
+ Sơ đồ gán chân vật lý (XDC Constraints) trên bo mạch Arty A7-35T được thiết lập theo Bảng~\ref{tab:xdc_pins}. Để thực hiện kiểm thử vòng lặp phần cứng trực tiếp qua chân I/O thực tế, chân phát \texttt{JA2} (\texttt{spi\_mosi\_0}) được đấu nối vòng vật lý bằng dây Jumper ngoài bo mạch sang chân thu \texttt{JA3} (\texttt{spi\_miso\_0}) trên cổng mở rộng \textbf{Pmod JA}.
 
 \begin{table}[H]
     \centering
     \small
     \setlength{\tabcolsep}{5pt}
-    \begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|c|}
+    \begin{tabularx}{\textwidth}{|l|c|l|>{\raggedright\arraybackslash}X|}
         \hline
-        \textbf{Tệp kiểm chứng} & \textbf{Phạm vi và hạng mục kiểm tra tự động} & \textbf{Thời gian mô phỏng} & \textbf{Kết quả} \\
+        \textbf{Cổng tín hiệu} & \textbf{Chân FPGA} & \textbf{Vị trí trên Arty A7-35T} & \textbf{Chức năng và kết nối thực nghiệm} \\
         \hline
-        \texttt{tb\_uart.vhd} & Loopback liên tục 8 byte biên/bất đối xứng; lọc gai nhiễu Start bit $1000\text{ ns}$; bắt lỗi khung Stop bit $= \texttt{'0'}$. & $925.15\,\mu\text{s}$ & \textbf{PASS} \\
+        \texttt{clk\_0} & \texttt{E3} & Nguồn xung hệ thống & Cấp xung nhịp $100\text{ MHz}$ cho khối cầu nối và lõi ILA. \\
         \hline
-        \texttt{tb\_spi.vhd} & Trao đổi song công 8 cặp byte không đối xứng gương Mode~0 ở $12.5\text{ MHz}$; kiểm tra trở kháng cao \texttt{MISO = 'Z'} và pha giữ \texttt{HOLD}. & $5.70\,\mu\text{s}$ & \textbf{PASS} \\
+        \texttt{rst\_0} & \texttt{D9} & Nút nhấn \texttt{BTN0} & Tín hiệu Reset tích cực mức cao (\texttt{LVCMOS33}). \\
         \hline
-        \texttt{tb\_bridge.vhd} & Truyền dòng gối đầu liên tục 8 khung hai chiều PC $\leftrightarrow$ UART $\leftrightarrow$ Bridge $\leftrightarrow$ SPI Master $\leftrightarrow$ SPI Slave. & $844.45\,\mu\text{s}$ & \textbf{PASS} \\
+        \texttt{uart\_rx\_0} & \texttt{A9} & USB--UART (\texttt{txd\_in}) & Nhận dữ liệu nối tiếp $115200\text{ bps}$ từ phần mềm Tera Term. \\
+        \hline
+        \texttt{uart\_tx\_0} & \texttt{D10} & USB--UART (\texttt{rxd\_out}) & Phát dữ liệu phản hồi $115200\text{ bps}$ trả về cổng \texttt{COM8}. \\
+        \hline
+        \texttt{spi\_cs\_n\_0} & \texttt{G13} & \texttt{Pmod JA} -- Chân 1 (\texttt{JA1}) & Chọn chip SPI; đặt điều kiện Trigger sườn xuống (\texttt{1 $\to$ 0}). \\
+        \hline
+        \texttt{spi\_mosi\_0} & \texttt{B11} & \texttt{Pmod JA} -- Chân 2 (\texttt{JA2}) & Ngõ ra dữ liệu SPI Master, nối vòng dây cứng sang \texttt{JA3}. \\
+        \hline
+        \texttt{spi\_miso\_0} & \texttt{A11} & \texttt{Pmod JA} -- Chân 3 (\texttt{JA3}) & Ngõ vào dữ liệu SPI Master thu tín hiệu vật lý từ \texttt{JA2}. \\
+        \hline
+        \texttt{spi\_sclk\_0} & \texttt{D12} & \texttt{Pmod JA} -- Chân 4 (\texttt{JA4}) & Ngõ ra xung đồng hồ đồng bộ SPI Mode~0 ($3.125\text{ MHz}$). \\
+        \hline
+        \texttt{frame\_err\_0} & \texttt{H5} & Đèn LED đơn \texttt{LD4} & Hiển thị trực quan cảnh báo lỗi khung truyền UART. \\
         \hline
     \end{tabularx}
-    \caption{Tổng hợp kết quả kiểm chứng tự động của toàn bộ hệ thống trên Vivado XSim}
+    \caption{Bảng phân bổ chân vật lý trên bo mạch FPGA Digilent Arty A7-35T}
+    \label{tab:xdc_pins}
+\end{table}
+
+\subsubsection{Phân tích kết quả bắt dạng sóng phần cứng trên ILA và Tera Term}
+Sau khi nạp tệp cấu hình \texttt{.bit} và tệp ánh xạ tín hiệu \texttt{.ltx} xuống chip thông qua \textbf{Vivado Hardware Manager}, lõi \texttt{hw\_ila\_1} được thiết lập chế độ bắt sự kiện (\textit{Trigger}) tại sườn xuống của tín hiệu \texttt{spi\_cs\_n\_0} ở vị trí mẫu thứ $2000$. Máy tính mở kết nối nối tiếp tới cổng \texttt{COM8} trên phần mềm \textbf{Tera Term} với cấu hình \texttt{115200 baud, 8N1}. Hình~\ref{fig:ila_char_a} và Hình~\ref{fig:ila_char_b} ghi lại kết quả đo đồng thời trên cửa sổ sóng phần cứng ILA và giao diện Tera Term khi truyền liên tiếp hai ký tự \texttt{'A'} (\texttt{0x41}) và \texttt{'B'} (\texttt{0x42}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/ila_test_char_A.jpg}
+    \caption{Kết quả bắt dạng sóng phần cứng trên ILA và phản hồi trên Tera Term khi truyền ký tự \texttt{'A'} (\texttt{0x41})}
+    \label{fig:ila_char_a}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{images/ila_test_char_B.jpg}
+    \caption{Kết quả bắt dạng sóng phần cứng trên ILA và phản hồi trên Tera Term khi truyền tiếp ký tự \texttt{'B'} (\texttt{0x42})}
+    \label{fig:ila_char_b}
+\end{figure}
+
+Các số liệu đo kiểm trực tiếp từ chip Artix-7 trên Hình~\ref{fig:ila_char_a} và Hình~\ref{fig:ila_char_b} chứng minh sự hoạt động chính xác của mạch phần cứng ở tần số thực tế:
+\begin{itemize}
+    \item \textbf{Giải mã chiều thu UART và kích hoạt tức thời phiên SPI:} Trong khoảng mẫu $0 \div 2000$ trước vạch đỏ Trigger \texttt{T}, đường \texttt{uart\_rx\_0} ghi nhận trọn vẹn khung truyền 8N1 từ máy tính. Ngay khi kết thúc kiểm tra Stop bit, thanh ghi \texttt{dbg\_rx\_data[7:0]} chốt chính xác mã ASCII \texttt{41} (ở lượt gõ phím \texttt{'A'}) và chuyển từ \texttt{41} sang \texttt{42} (ở lượt gõ phím \texttt{'B'}), đồng thời khối điều phối cầu nối kéo ngay \texttt{spi\_cs\_n\_0} xuống mức \texttt{'0'} kích hoạt điểm Trigger.
+    \item \textbf{Trao đổi vật lý trên cổng Pmod JA và hoàn trả qua UART TX:} Trong khoảng gần $272$ chu kỳ xung nhịp ($2.72\,\mu\text{s}$) khi \texttt{spi\_cs\_n\_0 = 0}, khối chủ SPI phát chùm 8 xung \texttt{spi\_sclk\_0} ở tần số $3.125\text{ MHz}$. Hai dạng sóng vật lý trên \texttt{spi\_mosi\_0} và \texttt{spi\_miso\_0} bám trùng khít nhau qua dây nối vòng ngoài bo mạch, giúp thanh ghi thu \texttt{dbg\_spi\_rx\_data[7:0]} khôi phục chính xác giá trị \texttt{41} và \texttt{42}. Ngay khi \texttt{spi\_cs\_n\_0} nâng về mức \texttt{'1'}, đường \texttt{uart\_tx\_0} bắt đầu phát khung phản hồi 10-bit kéo dài khoảng $8680$ mẫu ($86.8\,\mu\text{s}$) trả ngược về máy tính, hiển thị chính xác ký tự \texttt{A} và chuỗi \texttt{AB} trên cửa sổ Tera Term (\texttt{COM8}).
+\end{itemize}
+
+\paragraph{Video ghi hình thực nghiệm trên kit FPGA}
+Toàn bộ quá trình thao tác nạp cấu hình phần cứng, kích hoạt bắt dạng sóng thời gian thực trên Vivado ILA và truyền nhận dữ liệu hai chiều từ máy tính xuống bo mạch Digilent Arty A7-35T được lưu trữ tại đường dẫn sau:
+\begin{itemize}
+    \item \textbf{Đường dẫn video kiểm thử thực tế trên kit:}
+    \if\relax\detokenize\expandafter{\linkVideoDemo}\relax
+        \dotfill \textit{(Gắn đường dẫn video tại biến \texttt{\textbackslash linkVideoDemo} ở đầu tệp \texttt{main.tex})}
+    \else
+        \url{\linkVideoDemo}
+    \fi
+\end{itemize}
+
+\subsection{Tổng hợp kết quả và đánh giá thiết kế}
+Kết quả kiểm chứng toàn diện hệ thống qua cả môi trường mô phỏng tự động lẫn thực nghiệm phần cứng trên bo mạch FPGA được tổng hợp tại Bảng~\ref{tab:verification_summary}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.5cm}|c|}
+        \hline
+        \textbf{Hạng mục kiểm chứng} & \textbf{Phạm vi và nội dung kiểm tra} & \textbf{Môi trường} & \textbf{Kết quả} \\
+        \hline
+        \texttt{tb\_uart.vhd} & Loopback liên tục 8 byte biên/bất đối xứng; lọc gai nhiễu Start bit $1000\text{ ns}$; bắt lỗi khung Stop bit $= \texttt{'0'}$. & Vivado XSim ($925.15\,\mu\text{s}$) & \textbf{PASS} \\
+        \hline
+        \texttt{tb\_spi.vhd} & Trao đổi song công 8 cặp byte không đối xứng gương Mode~0 ở $12.5\text{ MHz}$; kiểm tra trở kháng cao \texttt{MISO = 'Z'} và pha giữ \texttt{HOLD}. & Vivado XSim ($5.70\,\mu\text{s}$) & \textbf{PASS} \\
+        \hline
+        \texttt{tb\_bridge.vhd} & Truyền dòng gối đầu liên tục 8 khung hai chiều PC $\leftrightarrow$ UART $\leftrightarrow$ Bridge $\leftrightarrow$ SPI Master $\leftrightarrow$ SPI Slave. & Vivado XSim ($844.45\,\mu\text{s}$) & \textbf{PASS} \\
+        \hline
+        Thực nghiệm Kit + ILA & Tổng hợp ở $100\text{ MHz}$, nối vòng vật lý \texttt{JA2 $\leftrightarrow$ JA3}, đo sóng nội chip 8 kênh ILA và truyền nhận Tera Term $115200\text{ bps}$. & Arty A7-35T + Hardware ILA & \textbf{PASS} \\
+        \hline
+    \end{tabularx}
+    \caption{Tổng hợp kết quả kiểm chứng mô phỏng và thực nghiệm phần cứng của toàn bộ hệ thống}
     \label{tab:verification_summary}
 \end{table}
 
-Từ kết quả thiết kế RTL và mô phỏng kiểm chứng, hệ thống cầu nối đạt được các ưu điểm kỹ thuật nổi bật sau:
+Từ kết quả thiết kế RTL, mô phỏng và đo kiểm thực tế trên chip Artix-7, hệ thống cầu nối đạt được các ưu điểm kỹ thuật nổi bật sau:
 \begin{itemize}
     \item \textbf{Hiệu năng đáp ứng phần cứng tức thời:} Quá trình chuyển giao dữ liệu giữa khối thu UART, máy trạng thái cầu nối và khối chủ SPI chỉ tiêu tốn đúng 1 đến 2 chu kỳ xung nhịp hệ thống tại các điểm chuyển trạng thái, loại bỏ hoàn toàn độ trễ xử lý phần mềm và không tiêu tốn tài nguyên bộ nhớ Block RAM như giải pháp dùng vi xử lý mềm.
-    \item \textbf{Độ tin cậy định thời và miễn nhiễm nhiễu cao:} Sự kết hợp giữa mạch đồng bộ 2-FF trên đường \texttt{uart\_rx}, thuật toán lấy mẫu chính giữa bit lọc gai nhiễu, cơ chế kiểm tra Stop bit bảo vệ dữ liệu ngõ ra và mạch đồng bộ nhả Reset \texttt{rst\_sync} đảm bảo mạch hoạt động bền vững khi triển khai lên chip FPGA thực tế.
+    \item \textbf{Độ tin cậy định thời và miễn nhiễm nhiễu cao:} Sự kết hợp giữa mạch đồng bộ 2-FF trên đường \texttt{uart\_rx}, thuật toán lấy mẫu chính giữa bit lọc gai nhiễu, cơ chế kiểm tra Stop bit bảo vệ dữ liệu ngõ ra và mạch đồng bộ nhả Reset \texttt{rst\_sync} đã được chứng minh vận hành ổn định trên phần cứng thực tế ở tần số $100\text{ MHz}$.
     \item \textbf{Tính mô-đun hóa và khả năng tái sử dụng:} Toàn bộ mã nguồn tuân thủ chuẩn VHDL-93 thuần, không phụ thuộc vào lõi IP đóng kín của riêng một hãng bán dẫn, cho phép tổng hợp trực tiếp trên nhiều dòng FPGA khác nhau chỉ bằng cách hiệu chỉnh hai tham số \texttt{CLK\_PER\_BIT} và \texttt{SPI\_CLK\_DIV}.
 \end{itemize}
 \newpage
