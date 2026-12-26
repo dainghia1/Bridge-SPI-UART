@@ -2,7 +2,7 @@
 
 Dự án thiết kế, mô phỏng kiểm chứng và triển khai thực nghiệm phần cứng mức RTL bằng ngôn ngữ **VHDL-93** cho bộ chuyển đổi giao thức hai chiều (**Full-Duplex UART-to-SPI Bridge**) trên FPGA, kiểm chứng tự động bằng **Self-Checking Testbench** trên **Vivado Simulator (XSim)** và đo kiểm dạng sóng thời gian thực bằng lõi **ILA (Integrated Logic Analyzer)** trên bo mạch **Digilent Arty A7-35T**.
 
-> 🎥 **Video Demo Thực nghiệm trên Kit FPGA Arty A7-35T:** **[https://drive.google.com/file/d/1vBvpefkVVmPKoxZoOTwfW68CEUYHUcIx/view?usp=sharing]()**
+> 🎥 **Video Demo Thực nghiệm trên Kit FPGA Arty A7-35T:** **[https://drive.google.com/file/d/1vBvpefkVVmPKoxZoOTwfW68CEUYHUcIx/view?usp=drive_link]()**
 
 ---
 
@@ -116,7 +116,7 @@ Trên cổng **Pmod JA** của kit, chân phát **`JA2 (MOSI)`** được nối 
 
 ### 6.4. Video Demo Kiểm thử Thực tế trên Kit
 * 🎬 **Link xem video demo hoạt động thực tế trên Kit Arty A7-35T:**
-  👉 **[https://drive.google.com/file/d/1vBvpefkVVmPKoxZoOTwfW68CEUYHUcIx/view?usp=sharing]()**
+  👉 **[https://drive.google.com/file/d/1vBvpefkVVmPKoxZoOTwfW68CEUYHUcIx/view?usp=drive_link]()**
 
 ---
 
